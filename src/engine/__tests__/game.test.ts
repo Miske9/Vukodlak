@@ -367,3 +367,20 @@ describe('izmjene: vještica, preskakanje glasanja, likovi', () => {
 function alive(g: GameState) {
   return g.players.filter((p) => p.alive).length;
 }
+
+describe('izmjene: redoslijed i slijepi napitak života', () => {
+  it('noću se uvijek ide od prvog do zadnjeg živog igrača', () => {
+    let g = revealAll(makeGame(['vukodlak', 'seljanin', 'seljanin', 'seljanin', 'seljanin', 'seljanin', 'seljanin']));
+    expect(g.night!.order).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    g = playNight(g, { 0: t(3) });
+    g = run(g, { type: 'continue' }, { type: 'skipVote' }, { type: 'continue' });
+    expect(g.night!.order).toEqual([0, 1, 2, 4, 5, 6]);
+  });
+
+  it('napitak života spašava žrtvu i troši se i kad nitko nije napadnut', () => {
+    let g = revealAll(makeGame(['vukodlak', 'vjestica', 'seljanin', 'seljanin', 'seljanin', 'seljanin']));
+    g = playNight(g, { 0: t(2) }, { 1: { kind: 'witch', save: true, poison: null } });
+    expect(g.players[2].alive).toBe(true);
+    expect(g.witchLifeUsed).toBe(true);
+  });
+});

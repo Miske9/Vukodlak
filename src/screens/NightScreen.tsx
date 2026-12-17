@@ -280,9 +280,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
 function WitchView({ state, me, done }: { state: GameState; me: Player; done: (i: NightActionInput) => void }) {
   const [choice, setChoice] = useState<'save' | 'poison' | null>(null);
   const [poison, setPoison] = useState<number | null>(null);
-  const victimId = wolfTarget(state);
-  const victim = victimId !== null ? player(state, victimId) : null;
-  const canSave = !state.witchLifeUsed && victim !== null;
+  const canSave = !state.witchLifeUsed;
   const canPoison = !state.witchDeathUsed;
   const skip = () => done({ kind: 'witch', save: false, poison: null });
 
@@ -290,23 +288,18 @@ function WitchView({ state, me, done }: { state: GameState; me: Player; done: (i
     <>
       <Subtitle>🧪 Vještica</Subtitle>
       <Card>
-        {victim ? (
-          <>
-            <Body>Vukodlaci su noćas napali{victim.id === me.id ? ' tebe' : ''}:</Body>
-            <PlayerBadge player={victim} size={64} />
-          </>
-        ) : (
-          <Body>Vukodlaci noćas nisu nikoga napali.</Body>
-        )}
         <Body muted>
           Napitak života: {state.witchLifeUsed ? 'potrošen' : 'dostupan'} · Napitak smrti: {state.witchDeathUsed ? 'potrošen' : 'dostupan'}
         </Body>
-        <Body muted>Svake noći možeš upotrijebiti jedan napitak ili preskočiti. Svaki napitak vrijedi samo jednom u igri.</Body>
+        <Body muted>
+          Napitak života baciš na cijelo selo: spašava svakoga koga su vukodlaci noćas napali, ali ne znaš koga. Napitak smrti otruje
+          igrača kojeg odabereš. Svake noći možeš upotrijebiti jedan napitak ili preskočiti, a svaki vrijedi samo jednom u igri.
+        </Body>
       </Card>
 
       {choice === null && (
         <>
-          {canSave && <Button label={`💚 Napitak života: spasi ${victim!.name}`} onPress={() => setChoice('save')} />}
+          {canSave && <Button label="💚 Baci napitak života na selo" onPress={() => setChoice('save')} />}
           {canPoison && <Button label="☠️ Napitak smrti: otruj nekoga" variant="danger" onPress={() => setChoice('poison')} />}
           <Button label="Preskoči ovu noć" variant="secondary" onPress={skip} />
         </>
@@ -314,8 +307,8 @@ function WitchView({ state, me, done }: { state: GameState; me: Player; done: (i
 
       {choice === 'save' && (
         <>
-          <Body>Spašavaš {victim!.name}. Napitak života time je potrošen.</Body>
-          <Button label="Potvrdi spašavanje" onPress={() => done({ kind: 'witch', save: true, poison: null })} />
+          <Body>Bacaš napitak života. Tko god je noćas napadnut, preživjet će. Napitak je time potrošen.</Body>
+          <Button label="Potvrdi" onPress={() => done({ kind: 'witch', save: true, poison: null })} />
           <Button label="Natrag" variant="secondary" onPress={() => setChoice(null)} />
         </>
       )}

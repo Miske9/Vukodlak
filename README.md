@@ -22,10 +22,12 @@ Skeniraj QR kod iz terminala: na Androidu u aplikaciji Expo Go, na iPhoneu kamer
 1. Upiši imena redom kako sjedite u krugu i odaberi uloge (aplikacija predlaže raspored prema broju igrača).
 2. Mobitel ide u krug i svatko tajno vidi svoju ulogu.
 3. Ako je uključen gradonačelnik, svi ga javno biraju.
+Mobitel uvijek ide istim redom, od prvog do zadnjeg igrača po sjedenju: noću, pri podjeli uloga i pri glasanju.
+
 4. **Noć:** mobitel ide u krug dva puta. Svaki živi igrač dobije potez:
    - 1. krug: zaštitnik štiti, vidovnjak provjerava, Kupid spaja zaljubljene (prva noć), vukodlaci glasaju za žrtvu,
      a ostali samo pritisnu Gotovo i dodaju mobitel dalje.
-   - 2. krug: vještica vidi žrtvu i bira napitak života, napitak smrti ili preskače (svaki napitak jednom u igri), alfa odlučuje o pretvaranju, djevojčica može provirivati,
+   - 2. krug: vještica bira napitak života (baca ga na cijelo selo i spašava svakoga koga su vukodlaci napali, ne znajući koga), napitak smrti ili preskače (svaki napitak jednom u igri), alfa odlučuje o pretvaranju, djevojčica može provirivati,
      zaljubljeni se upoznaju (prva noć).
 5. **Jutro:** aplikacija objavljuje tko je stradao. Lovac puca, a umrli gradonačelnik bira nasljednika.
 6. **Dan:** rasprava s odbrojavanjem, zatim javno glasanje (svaki igrač redom dodirne svoj izbor). Selo može i preskočiti glasanje.

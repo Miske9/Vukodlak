@@ -218,9 +218,8 @@ function finishVote(state: GameState, vote: VoteState) {
 function startNight(state: GameState) {
   state.nightNumber += 1;
   state.announcements = [];
-  const alive = alivePlayers(state).map((p) => p.id);
-  const start = (state.nightNumber - 1) % alive.length;
-  const order = [...alive.slice(start), ...alive.slice(0, start)];
+  // Uvijek istim redom: od prvog do zadnjeg igrača po sjedenju.
+  const order = alivePlayers(state).map((p) => p.id);
   state.night = { number: state.nightNumber, lap: 1, order, index: 0, wolfVotes: {} };
   state.phase = { kind: 'night' };
 }
@@ -320,8 +319,9 @@ function applyNightAction(state: GameState, input: NightActionInput) {
       break;
     case 'witch':
       // Vještica svake noći bira jedno: napitak života, napitak smrti ili ništa.
+      // Napitak života baca na cijelo selo, ne znajući koga su vukodlaci napali.
       if (input.kind === 'witch') {
-        if (input.save && !state.witchLifeUsed && wolfTarget(state) !== null) n.witchSave = true;
+        if (input.save && !state.witchLifeUsed) n.witchSave = true;
         else if (input.poison !== null && !state.witchDeathUsed && player(state, input.poison).alive) n.witchPoison = input.poison;
       }
       break;
