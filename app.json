@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Vukodlak",
+    "slug": "vukodlak",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.miske9.vukodlak"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f1420",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.miske9.vukodlak"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "backgroundColor": "#0f1420"
+  }
+}
