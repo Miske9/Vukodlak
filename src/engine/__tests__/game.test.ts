@@ -324,3 +324,46 @@ describe('djevojčica', () => {
     expect(Boolean(g.privateNotes[0]?.length)).toBe(res.noticed);
   });
 });
+
+describe('izmjene: vještica, preskakanje glasanja, likovi', () => {
+  const base = () => revealAll(makeGame(['vukodlak', 'zastitnik', 'vidovnjak', 'vjestica', 'seljanin', 'seljanin']));
+
+  it('vještica u jednoj noći koristi samo jedan napitak', () => {
+    const g = playNight(base(), { 0: t(4) }, { 3: { kind: 'witch', save: true, poison: 5 } });
+    expect(g.players[4].alive).toBe(true);
+    expect(g.players[5].alive).toBe(true);
+    expect(g.witchLifeUsed).toBe(true);
+    expect(g.witchDeathUsed).toBe(false);
+  });
+
+  it('vještica može preskočiti, a potrošeni napitak više ne radi', () => {
+    let g = playNight(base(), { 0: t(4) }, { 3: { kind: 'witch', save: false, poison: null } });
+    expect(g.players[4].alive).toBe(false);
+    expect(g.witchLifeUsed || g.witchDeathUsed).toBe(false);
+    g = run(g, { type: 'continue' }, { type: 'skipVote' }, { type: 'continue' });
+    g = playNight(g, { 0: t(5) }, { 3: { kind: 'witch', save: false, poison: 2 } });
+    expect(g.players[2].alive).toBe(false);
+    g = run(g, { type: 'continue' }, { type: 'skipVote' }, { type: 'continue' });
+    g = playNight(g, { 0: t(1) }, { 3: { kind: 'witch', save: false, poison: 0 } });
+    expect(g.players[0].alive).toBe(true);
+  });
+
+  it('selo može preskočiti glasanje', () => {
+    let g = playNight(base(), { 0: t(4) });
+    g = run(g, { type: 'continue' }, { type: 'skipVote' });
+    expect(g.phase.kind).toBe('voteResult');
+    expect(alive(g)).toBe(5);
+    g = run(g, { type: 'continue' });
+    expect(g.phase.kind).toBe('night');
+  });
+
+  it('svaki igrač dobije različit lik', () => {
+    const g = createGame(NAMES, suggestRoles(10), DEFAULT_SETTINGS, 7);
+    const faces = g.players.map((p) => p.avatar);
+    expect(new Set(faces).size).toBe(10);
+  });
+});
+
+function alive(g: GameState) {
+  return g.players.filter((p) => p.alive).length;
+}

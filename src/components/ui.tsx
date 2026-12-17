@@ -1,5 +1,6 @@
-import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { avatarOf } from '../engine/avatars';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export const colors = {
@@ -78,11 +79,88 @@ export function Button({
   );
 }
 
+/** Animirani lik igrača (lagano se njiše i diše). */
+export function Avatar({ player, size = 56, dead = false }: { player: { id: number; avatar?: number }; size?: number; dead?: boolean }) {
+  const a = avatarOf(player);
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (dead) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay((player.id * 170) % 900),
+        Animated.timing(t, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [dead, player.id, t]);
+  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.06] });
+  const rotate = t.interpolate({ inputRange: [0, 1], outputRange: ['-4deg', '4deg'] });
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: dead ? '#3a3f4a' : a.color,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: dead ? 0.5 : 1,
+        borderWidth: 2,
+        borderColor: 'rgba(255,255,255,0.25)',
+      }}
+    >
+      <Animated.Text style={{ fontSize: size * 0.58, transform: [{ translateY }, { rotate }, { scale }] }}>
+        {dead ? '💀' : a.emoji}
+      </Animated.Text>
+    </View>
+  );
+}
+
+/** Lik s imenom ispod. */
+export function PlayerBadge({
+  player,
+  size = 56,
+  dead,
+  caption,
+}: {
+  player: { id: number; name: string; avatar?: number };
+  size?: number;
+  dead?: boolean;
+  caption?: string;
+}) {
+  return (
+    <View style={{ alignItems: 'center', gap: 4, width: size + 28 }}>
+      <Avatar player={player} size={size} dead={dead} />
+      <Text numberOfLines={1} style={{ color: dead ? colors.muted : colors.text, fontSize: 14, fontWeight: '600' }}>
+        {player.name}
+      </Text>
+      {caption ? (
+        <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11, textAlign: 'center' }}>
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function BigPlayer({ player }: { player: { id: number; name: string; avatar?: number } }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 8 }}>
+      <Avatar player={player} size={120} />
+      <Text style={{ color: colors.accent, fontSize: 34, fontWeight: '800', textAlign: 'center' }}>{player.name}</Text>
+    </View>
+  );
+}
+
 export interface PickOption {
   id: number;
   label: string;
   disabled?: boolean;
   hint?: string;
+  avatar?: number;
 }
 
 /** Mreža igrača za odabir. */
@@ -110,7 +188,10 @@ export function PlayerPicker({
               o.disabled && { opacity: 0.35 },
             ]}
           >
-            <Text style={styles.pickText}>{o.label}</Text>
+            <Avatar player={{ id: o.id, avatar: o.avatar }} size={52} />
+            <Text style={styles.pickText} numberOfLines={1}>
+              {o.label}
+            </Text>
             {o.hint ? <Text style={styles.pickHint}>{o.hint}</Text> : null}
           </Pressable>
         );
@@ -141,17 +222,17 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 18, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pick: {
-    minWidth: '47%',
-    flexGrow: 1,
+    width: '30.5%',
+    gap: 6,
     backgroundColor: colors.card,
     borderColor: colors.border,
     borderWidth: 2,
     borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
-  pickText: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  pickText: { color: colors.text, fontSize: 15, fontWeight: '600' },
   pickHint: { color: colors.muted, fontSize: 13, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

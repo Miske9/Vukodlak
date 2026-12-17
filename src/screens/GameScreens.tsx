@@ -13,7 +13,7 @@ import {
   type Pending,
   type Winner,
 } from '../engine';
-import { Body, Button, Card, PlayerPicker, Screen, Spacer, Subtitle, Title, colors } from '../components/ui';
+import { Avatar, BigPlayer, Body, Button, Card, PlayerBadge, PlayerPicker, Row, Screen, Spacer, Subtitle, Title, colors } from '../components/ui';
 import { buzz } from '../services';
 
 type Dispatch = (a: Action) => void;
@@ -38,8 +38,11 @@ function RevealTurn({ state, meId, dispatch }: { state: GameState; meId: number;
           Podjela uloga · {me.id + 1} od {state.players.length}
         </Body>
         <Title>Daj mobitel igraču</Title>
-        <Text style={{ color: colors.accent, fontSize: 36, fontWeight: '800', textAlign: 'center' }}>{me.name}</Text>
-        <Spacer size={24} />
+        <BigPlayer player={me} />
+        <Body muted style={{ textAlign: 'center' }}>
+          Ovo je tvoj lik u igri.
+        </Body>
+        <Spacer size={16} />
         <Button label={`Ja sam ${me.name}, pokaži ulogu`} onPress={() => setShown(true)} />
       </Screen>
     );
@@ -48,7 +51,10 @@ function RevealTurn({ state, meId, dispatch }: { state: GameState; meId: number;
   const pack = wolfPack(state).filter((w) => w.id !== me.id);
   return (
     <Screen center>
-      <Text style={{ fontSize: 80, textAlign: 'center' }}>{role.emoji}</Text>
+      <View style={{ alignItems: 'center' }}>
+        <Avatar player={me} size={72} />
+      </View>
+      <Text style={{ fontSize: 64, textAlign: 'center' }}>{role.emoji}</Text>
       <Title>{role.name}</Title>
       <Text style={{ color: role.team === 'vukodlaci' ? colors.wolf : colors.village, textAlign: 'center', fontSize: 18, fontWeight: '700' }}>
         {role.team === 'vukodlaci' ? 'Skupina: vukodlaci' : 'Skupina: selo'}
@@ -56,7 +62,14 @@ function RevealTurn({ state, meId, dispatch }: { state: GameState; meId: number;
       <Card>
         <Body>{role.description}</Body>
         {role.team === 'vukodlaci' && (
-          <Body muted>{pack.length ? `Tvoj čopor: ${pack.map((w) => w.name).join(', ')}.` : 'Ti si jedini vukodlak.'}</Body>
+          <>
+            <Body muted>{pack.length ? 'Tvoj čopor:' : 'Ti si jedini vukodlak.'}</Body>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {pack.map((w) => (
+                <PlayerBadge key={w.id} player={w} size={44} />
+              ))}
+            </Row>
+          </>
         )}
       </Card>
       <Button
@@ -95,15 +108,21 @@ export function VoteScreen({ state, dispatch }: { state: GameState; dispatch: Di
       <Body muted style={{ textAlign: 'center' }}>
         Glasanje je javno. Glas {vote.index + 1} od {vote.voters.length}.
       </Body>
+      <View style={{ alignItems: 'center' }}>
+        <Avatar player={voter} size={84} />
+      </View>
       <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', textAlign: 'center' }}>
         {voter.name} glasa za{isMayor ? ' (dvostruki glas)' : ''}:
       </Text>
       <PlayerPicker
-        options={options.map((id) => ({ id, label: player(state, id).name, hint: tally[id] ? `${tally[id]} gl.` : undefined }))}
+        options={options.map((id) => ({ id, avatar: player(state, id).avatar, label: player(state, id).name, hint: tally[id] ? `${tally[id]} gl.` : undefined }))}
         selected={[]}
         onSelect={(id) => dispatch({ type: 'castVote', target: id })}
       />
       {state.settings.allowAbstain && <Button label="Suzdržan/a" variant="secondary" onPress={() => dispatch({ type: 'castVote', target: null })} />}
+      {vote.purpose === 'day' && (
+        <Button label="Selo preskače glasanje (nitko ne ispada)" variant="secondary" onPress={() => dispatch({ type: 'skipVote' })} />
+      )}
     </Screen>
   );
 }
@@ -161,7 +180,7 @@ function PendingView({ state, pending, dispatch }: { state: GameState; pending: 
     <Card style={{ borderColor: colors.accent }}>
       <Body>{question}</Body>
       <PlayerPicker
-        options={options.map((id) => ({ id, label: player(state, id).name }))}
+        options={options.map((id) => ({ id, avatar: player(state, id).avatar, label: player(state, id).name }))}
         selected={[]}
         onSelect={(id) => {
           buzz();
@@ -173,22 +192,24 @@ function PendingView({ state, pending, dispatch }: { state: GameState; pending: 
 }
 
 function AliveList({ state }: { state: GameState }) {
+  const dead = state.players.filter((p) => !p.alive);
   return (
     <Card>
       <Body muted>Živi igrači ({alivePlayers(state).length}):</Body>
-      <Body>
-        {alivePlayers(state)
-          .map((p) => (p.id === state.mayorId ? `${p.name} 🎖️` : p.name))
-          .join(', ')}
-      </Body>
-      {state.players.some((p) => !p.alive) && (
-        <Body muted>
-          Eliminirani:{' '}
-          {state.players
-            .filter((p) => !p.alive)
-            .map((p) => (state.settings.revealRoles ? `${p.name} (${roleName(p.role)})` : p.name))
-            .join(', ')}
-        </Body>
+      <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        {alivePlayers(state).map((p) => (
+          <PlayerBadge key={p.id} player={p} size={44} caption={p.id === state.mayorId ? '🎖️ gradonačelnik' : undefined} />
+        ))}
+      </Row>
+      {dead.length > 0 && (
+        <>
+          <Body muted>Eliminirani:</Body>
+          <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            {dead.map((p) => (
+              <PlayerBadge key={p.id} player={p} size={36} dead caption={state.settings.revealRoles ? roleName(p.role) : undefined} />
+            ))}
+          </Row>
+        </>
       )}
     </Card>
   );
@@ -225,6 +246,7 @@ export function DiscussionScreen({ state, dispatch, onQuit }: { state: GameState
       <View style={{ gap: 10 }}>
         <Button label={running ? 'Pauza' : 'Nastavi odbrojavanje'} variant="secondary" onPress={() => setRunning((r) => !r)} />
         <Button label="Idemo na glasanje" onPress={() => dispatch({ type: 'continue' })} />
+        <Button label="Preskoči glasanje (nitko ne ispada)" variant="secondary" onPress={() => dispatch({ type: 'skipVote' })} />
       </View>
       <AliveList state={state} />
       <Button label="Izađi u izbornik (igra ostaje spremljena)" variant="secondary" onPress={onQuit} />
@@ -251,12 +273,15 @@ export function GameOverScreen({ state, onNewGame }: { state: GameState; onNewGa
       <Subtitle>Uloge</Subtitle>
       <Card>
         {state.players.map((p) => (
-          <Body key={p.id} muted={!p.alive}>
-            {p.alive ? '❤️' : '💀'} {p.name}: {ROLES[p.role].emoji} {roleName(p.role)}
-            {p.infected ? ` (prije: ${roleName(p.originalRole)})` : ''}
-            {p.lover !== undefined ? ' 💘' : ''}
-            {p.id === state.mayorId ? ' 🎖️' : ''}
-          </Body>
+          <Row key={p.id}>
+            <Avatar player={p} size={40} dead={!p.alive} />
+            <Body muted={!p.alive} style={{ flex: 1 }}>
+              {p.name}: {ROLES[p.role].emoji} {roleName(p.role)}
+              {p.infected ? ` (prije: ${roleName(p.originalRole)})` : ''}
+              {p.lover !== undefined ? ' 💘' : ''}
+              {p.id === state.mayorId ? ' 🎖️' : ''}
+            </Body>
+          </Row>
         ))}
       </Card>
       <Subtitle>Tijek igre</Subtitle>

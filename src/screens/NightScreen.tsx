@@ -16,7 +16,7 @@ import {
   type NightActionInput,
   type Player,
 } from '../engine';
-import { Body, Button, Card, PlayerPicker, Screen, Spacer, Subtitle, Title, colors } from '../components/ui';
+import { BigPlayer, Body, Button, Card, PlayerBadge, PlayerPicker, Row, Screen, Spacer, Subtitle, Title, colors } from '../components/ui';
 import { buzz } from '../services';
 
 type Dispatch = (a: Action) => void;
@@ -39,12 +39,12 @@ function NightTurn({ state, me, dispatch }: { state: GameState; me: Player; disp
   if (!revealed) {
     return (
       <Screen center>
-        <Text style={{ fontSize: 56, textAlign: 'center' }}>🌙</Text>
+        <Text style={{ fontSize: 40, textAlign: 'center' }}>🌙</Text>
         <Body muted style={{ textAlign: 'center' }}>
           Noć {night.number} · krug {night.lap} od 2 · potez {night.index + 1} od {night.order.length}
         </Body>
         <Title>Daj mobitel igraču</Title>
-        <Text style={{ color: colors.accent, fontSize: 36, fontWeight: '800', textAlign: 'center' }}>{me.name}</Text>
+        <BigPlayer player={me} />
         <Body muted style={{ textAlign: 'center' }}>
           Ostali neka ne gledaju u ekran.
         </Body>
@@ -57,9 +57,12 @@ function NightTurn({ state, me, dispatch }: { state: GameState; me: Player; disp
   const notes = state.privateNotes[me.id] ?? [];
   return (
     <Screen>
-      <Body muted>
-        {me.name} · {ROLES[me.role].emoji} {roleName(me.role)}
-      </Body>
+      <Row>
+        <PlayerBadge player={me} size={44} />
+        <Body muted>
+          {ROLES[me.role].emoji} {roleName(me.role)}
+        </Body>
+      </Row>
       {notes.map((n, i) => (
         <Card key={i} style={{ borderColor: colors.accent }}>
           <Body>{n}</Body>
@@ -92,6 +95,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
           <PlayerPicker
             options={alivePlayers(state).map((p) => ({
               id: p.id,
+              avatar: p.avatar,
               label: p.id === me.id ? `${p.name} (ja)` : p.name,
               disabled: !allowed.includes(p.id),
             }))}
@@ -108,7 +112,8 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
         return (
           <>
             <Subtitle>🔮 Vizija</Subtitle>
-            <Card>
+            <Card style={{ alignItems: 'center' }}>
+              <PlayerBadge player={player(state, sel[0])} size={72} />
               <Body>{result}</Body>
             </Card>
             <Button label="Gotovo, sakrij" onPress={() => done({ kind: 'target', target: sel[0] })} />
@@ -118,7 +123,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
       return (
         <>
           <Subtitle>🔮 Čiju ulogu želiš saznati?</Subtitle>
-          <PlayerPicker options={others(state, me).map((p) => ({ id: p.id, label: p.name }))} selected={sel} onSelect={single} />
+          <PlayerPicker options={others(state, me).map((p) => ({ id: p.id, avatar: p.avatar, label: p.name }))} selected={sel} onSelect={single} />
           <Button
             label="Pogledaj"
             disabled={!sel.length}
@@ -136,7 +141,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
           <Subtitle>💘 Odaberi dva zaljubljena</Subtitle>
           <Body muted>Smiješ odabrati i sebe.</Body>
           <PlayerPicker
-            options={alivePlayers(state).map((p) => ({ id: p.id, label: p.id === me.id ? `${p.name} (ja)` : p.name }))}
+            options={alivePlayers(state).map((p) => ({ id: p.id, avatar: p.avatar, label: p.id === me.id ? `${p.name} (ja)` : p.name }))}
             selected={sel}
             onSelect={(id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id].slice(-2)))}
           />
@@ -151,7 +156,14 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
         <>
           <Subtitle>🐺 Odaberite žrtvu</Subtitle>
           <Card>
-            <Body>{pack.length ? `Tvoj čopor: ${pack.map((w) => `${w.name} (${roleName(w.role)})`).join(', ')}` : 'Ti si jedini vukodlak.'}</Body>
+            <Body>{pack.length ? 'Tvoj čopor:' : 'Ti si jedini vukodlak.'}</Body>
+            {pack.length > 0 && (
+              <Row style={{ flexWrap: 'wrap' }}>
+                {pack.map((w) => (
+                  <PlayerBadge key={w.id} player={w} size={44} caption={roleName(w.role)} />
+                ))}
+              </Row>
+            )}
             {votes.length > 0 && (
               <Body muted>
                 Dosadašnji glasovi: {votes.map(([w, t]) => `${player(state, Number(w)).name} → ${player(state, t).name}`).join(', ')}
@@ -162,7 +174,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
           <PlayerPicker
             options={alivePlayers(state)
               .filter((p) => p.team !== 'vukodlaci')
-              .map((p) => ({ id: p.id, label: p.name }))}
+              .map((p) => ({ id: p.id, avatar: p.avatar, label: p.name }))}
             selected={sel}
             onSelect={single}
           />
@@ -176,7 +188,8 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
         <>
           <Subtitle>🐺👑 Alfa vukodlak</Subtitle>
           <Card>
-            <Body>{victim ? `Čopor je odabrao: ${victim.name}.` : 'Čopor nije odabrao žrtvu.'}</Body>
+            <Body>{victim ? 'Čopor je odabrao:' : 'Čopor nije odabrao žrtvu.'}</Body>
+            {victim && <PlayerBadge player={victim} size={64} />}
           </Card>
           {victim ? (
             <>
@@ -198,7 +211,8 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
         <>
           <Subtitle>🐺 Odluka čopora</Subtitle>
           <Card>
-            <Body>{victim ? `Žrtva ove noći: ${victim.name}.` : 'Čopor nije odabrao žrtvu.'}</Body>
+            <Body>{victim ? 'Žrtva ove noći:' : 'Čopor nije odabrao žrtvu.'}</Body>
+            {victim && <PlayerBadge player={victim} size={64} />}
           </Card>
           <Button label="Gotovo" onPress={() => done({ kind: 'none' })} />
         </>
@@ -240,6 +254,7 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
         <>
           <Subtitle>💘 Zaljubljen/a si!</Subtitle>
           <Card>
+            <PlayerBadge player={partner} size={72} />
             <Body>
               Kupid te spojio s igračem: {partner.name}. Ne znaš njegovu ulogu. Ako jedno od vas umre, umire i drugo. Ne smijete
               glasati jedno protiv drugoga.
@@ -252,16 +267,6 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
 
     case 'sleep':
     default:
-      if (state.night!.lap === 1) {
-        return (
-          <>
-            <Subtitle>😴 Spavaš</Subtitle>
-            <Body muted>Nemaš noćnu sposobnost. Da nitko ne primijeti, odaberi koga najviše sumnjičiš.</Body>
-            <PlayerPicker options={others(state, me).map((p) => ({ id: p.id, label: p.name }))} selected={sel} onSelect={single} />
-            <Button label="Potvrdi" disabled={!sel.length} onPress={() => done({ kind: 'none' })} />
-          </>
-        );
-      }
       return (
         <>
           <Subtitle>😴 Spavaš</Subtitle>
@@ -273,40 +278,67 @@ function TaskView({ state, me, done }: { state: GameState; me: Player; done: (i:
 }
 
 function WitchView({ state, me, done }: { state: GameState; me: Player; done: (i: NightActionInput) => void }) {
-  const [save, setSave] = useState(false);
+  const [choice, setChoice] = useState<'save' | 'poison' | null>(null);
   const [poison, setPoison] = useState<number | null>(null);
   const victimId = wolfTarget(state);
   const victim = victimId !== null ? player(state, victimId) : null;
   const canSave = !state.witchLifeUsed && victim !== null;
   const canPoison = !state.witchDeathUsed;
+  const skip = () => done({ kind: 'witch', save: false, poison: null });
 
   return (
     <>
       <Subtitle>🧪 Vještica</Subtitle>
       <Card>
-        <Body>{victim ? `Vukodlaci su noćas napali: ${victim.name}${victim.id === me.id ? ' (tebe)' : ''}.` : 'Vukodlaci noćas nisu nikoga napali.'}</Body>
+        {victim ? (
+          <>
+            <Body>Vukodlaci su noćas napali{victim.id === me.id ? ' tebe' : ''}:</Body>
+            <PlayerBadge player={victim} size={64} />
+          </>
+        ) : (
+          <Body>Vukodlaci noćas nisu nikoga napali.</Body>
+        )}
         <Body muted>
           Napitak života: {state.witchLifeUsed ? 'potrošen' : 'dostupan'} · Napitak smrti: {state.witchDeathUsed ? 'potrošen' : 'dostupan'}
         </Body>
+        <Body muted>Svake noći možeš upotrijebiti jedan napitak ili preskočiti. Svaki napitak vrijedi samo jednom u igri.</Body>
       </Card>
-      {canSave && (
-        <Button
-          label={save ? `✓ Spašavam ${victim!.name}` : `Spasi ${victim!.name} napitkom života`}
-          variant={save ? 'primary' : 'secondary'}
-          onPress={() => setSave((s) => !s)}
-        />
-      )}
-      {canPoison && (
+
+      {choice === null && (
         <>
-          <Body muted>Napitak smrti (neobavezno): odaberi koga otrovati.</Body>
+          {canSave && <Button label={`💚 Napitak života: spasi ${victim!.name}`} onPress={() => setChoice('save')} />}
+          {canPoison && <Button label="☠️ Napitak smrti: otruj nekoga" variant="danger" onPress={() => setChoice('poison')} />}
+          <Button label="Preskoči ovu noć" variant="secondary" onPress={skip} />
+        </>
+      )}
+
+      {choice === 'save' && (
+        <>
+          <Body>Spašavaš {victim!.name}. Napitak života time je potrošen.</Body>
+          <Button label="Potvrdi spašavanje" onPress={() => done({ kind: 'witch', save: true, poison: null })} />
+          <Button label="Natrag" variant="secondary" onPress={() => setChoice(null)} />
+        </>
+      )}
+
+      {choice === 'poison' && (
+        <>
+          <Body>Odaberi koga otrovati:</Body>
           <PlayerPicker
-            options={alivePlayers(state).map((p) => ({ id: p.id, label: p.id === me.id ? `${p.name} (ja)` : p.name }))}
+            options={alivePlayers(state).map((p) => ({ id: p.id, avatar: p.avatar, label: p.id === me.id ? `${p.name} (ja)` : p.name }))}
             selected={poison !== null ? [poison] : []}
-            onSelect={(id) => setPoison((cur) => (cur === id ? null : id))}
+            onSelect={(id) => setPoison(id)}
+          />
+          <Button label="Potvrdi trovanje" variant="danger" disabled={poison === null} onPress={() => done({ kind: 'witch', save: false, poison })} />
+          <Button
+            label="Natrag"
+            variant="secondary"
+            onPress={() => {
+              setPoison(null);
+              setChoice(null);
+            }}
           />
         </>
       )}
-      <Button label="Potvrdi" onPress={() => done({ kind: 'witch', save, poison })} />
     </>
   );
 }

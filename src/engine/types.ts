@@ -28,6 +28,8 @@ export interface Player {
   lover?: number;
   /** Igrač je pretvoren u vukodlaka (alfa). */
   infected?: boolean;
+  /** Indeks automatski dodijeljenog lika (vidi avatars.ts). */
+  avatar?: number;
 }
 
 export interface Settings {

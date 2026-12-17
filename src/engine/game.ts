@@ -16,6 +16,7 @@ export type Action =
   | { type: 'castVote'; target: number | null }
   | { type: 'nightAction'; input: NightActionInput }
   | { type: 'resolvePending'; target: number }
+  | { type: 'skipVote' }
   | { type: 'continue' };
 
 // ---------- Pomoćne funkcije ----------
@@ -318,9 +319,10 @@ function applyNightAction(state: GameState, input: NightActionInput) {
       if (input.kind === 'target' && !isWolf(player(state, input.target))) n.wolfVotes[p.id] = input.target;
       break;
     case 'witch':
+      // Vještica svake noći bira jedno: napitak života, napitak smrti ili ništa.
       if (input.kind === 'witch') {
         if (input.save && !state.witchLifeUsed && wolfTarget(state) !== null) n.witchSave = true;
-        if (input.poison !== null && !state.witchDeathUsed) n.witchPoison = input.poison;
+        else if (input.poison !== null && !state.witchDeathUsed && player(state, input.poison).alive) n.witchPoison = input.poison;
       }
       break;
     case 'alpha':
@@ -468,6 +470,15 @@ export function reduce(prev: GameState, action: Action): GameState {
       }
       // Novi gradonačelnik ne može biti mrtav igrač: makni zastarjele odluke.
       state.pending = state.pending.filter((p) => p.kind !== 'mayorSuccessor' || state.mayorId === p.playerId);
+      return state;
+    }
+
+    case 'skipVote': {
+      if ((phase.kind !== 'discussion' && phase.kind !== 'vote') || state.pending.length) return prev;
+      if (phase.kind === 'vote' && phase.vote.purpose !== 'day') return prev;
+      state.announcements = ['Selo je odlučilo preskočiti glasanje. Danas nitko ne ispada.'];
+      state.history.push(`Dan ${state.dayNumber}: selo je preskočilo glasanje.`);
+      state.phase = { kind: 'voteResult' };
       return state;
     }
 

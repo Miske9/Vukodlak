@@ -1,4 +1,5 @@
 import { ROLES, ROLE_ORDER } from './roles';
+import { AVATARS } from './avatars';
 import { shuffle } from './rng';
 import type { GameState, Player, RoleId, Settings } from './types';
 
@@ -78,15 +79,20 @@ export function createGame(
   const deck: RoleId[] = [];
   for (const r of ROLE_ORDER) for (let i = 0; i < counts[r]; i++) deck.push(r);
   const shuffled = shuffle(deck, seed);
+  const faces = shuffle(
+    AVATARS.map((_, i) => i),
+    shuffled.seed,
+  );
   const players: Player[] = names.map((name, id) => {
     const role = shuffled.items[id];
-    return { id, name: name.trim(), role, originalRole: role, team: ROLES[role].team, alive: true };
+    const avatar = faces.items[id % faces.items.length];
+    return { id, name: name.trim(), role, originalRole: role, team: ROLES[role].team, alive: true, avatar };
   });
   return {
     version: 1,
     players,
     settings,
-    seed: shuffled.seed,
+    seed: faces.seed,
     phase: { kind: 'reveal', index: 0 },
     nightNumber: 0,
     dayNumber: 0,

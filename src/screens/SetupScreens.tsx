@@ -215,9 +215,9 @@ export function RulesScreen({ onBack }: { onBack: () => void }) {
       <Title>Uloge i pravila</Title>
       <Card>
         <Body>
-          Noću mobitel ide u krug dva puta. Svaki živi igrač ga dobije i obavi svoj potez, a tko nema sposobnost dobije
-          zadatak iste vrste, tako da nitko ne zna tko je što. Ujutro aplikacija objavljuje tko je stradao. Danju
-          raspravljate, a zatim svatko javno glasa. Ispada igrač s najviše glasova; kod izjednačenja glasa se ponovno
+          Noću mobitel ide u krug dva puta. Svaki živi igrač ga dobije i obavi svoj potez, a tko nema sposobnost samo
+          pritisne Gotovo i doda mobitel dalje. Svaki igrač ima svoj lik koji se prikazuje uz ime. Ujutro aplikacija objavljuje tko je stradao. Danju
+          raspravljate, a zatim svatko javno glasa. Selo može i preskočiti glasanje. Ispada igrač s najviše glasova; kod izjednačenja glasa se ponovno
           između izjednačenih, a ako je opet izjednačeno, nitko ne ispada osim ako odluči gradonačelnik.
         </Body>
         <Body>

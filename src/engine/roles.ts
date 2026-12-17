@@ -55,7 +55,7 @@ export const ROLES: Record<RoleId, RoleDef> = {
     multiple: false,
     emoji: '🧪',
     description:
-      'Imaš napitak života koji spašava žrtvu vukodlaka i napitak smrti koji eliminira odabranog igrača. Svake noći vidiš žrtvu vukodlaka. Svaki napitak možeš upotrijebiti samo jednom u igri, a smiješ spasiti i sebe.',
+      'Imaš napitak života koji spašava žrtvu vukodlaka i napitak smrti koji eliminira odabranog igrača. Svake noći vidiš žrtvu vukodlaka i biraš: spasiti je, otrovati nekoga ili preskočiti. Svaki napitak možeš upotrijebiti samo jednom u igri, a smiješ spasiti i sebe.',
   },
   lovac: {
     id: 'lovac',
