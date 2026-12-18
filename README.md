@@ -1,56 +1,50 @@
 # Vukodlak 🐺🌕
 
-Mobilna verzija društvene igre Vukodlak za **jedan mobitel koji ide u krug**. Aplikacija je pripovjedač:
-tajno dijeli uloge, vodi noć, objavljuje jutro, vodi glasanje i provjerava pobjedu. Radi bez interneta.
-
-Pravila su iz pravilnika `Vukodlak_pravila.pdf`. Prva verzija sadrži klasični set (poglavlje 14):
-seljanin, vukodlak, alfa vukodlak, vidovnjak, vještica, lovac, zaštitnik, Kupid, djevojčica i gradonačelnik.
+Društvena igra Vukodlak za **jedan mobitel koji ide u krug**, napravljena u Expo (React Native) i pokreće se u aplikaciji **Expo Go**. Radi bez interneta.
+Pravila i uloge prate projektni pravilnik (PDF): tijek igre noć → dan → glasanje, timovi, uvjeti pobjede i svih 46 uloga.
 
 ## Pokretanje
 
-Potrebni su Node.js (20 ili noviji) i aplikacija **Expo Go** na mobitelu (Android ili iOS).
+Potrebni su Node.js 20+ i aplikacija Expo Go na mobitelu.
 
 ```bash
 npm install
 npx expo start
 ```
 
-Skeniraj QR kod iz terminala: na Androidu u aplikaciji Expo Go, na iPhoneu kamerom. Mobitel i računalo moraju biti na istoj Wi-Fi mreži.
+Skeniraj QR kod (Android: u Expo Go; iPhone: kamerom). Mobitel i računalo moraju biti na istoj Wi-Fi mreži.
+Ako mreža ne dopušta vezu, pokreni `npx expo start --tunnel`.
 
-## Kako se igra
+## Načini igre
 
-1. Upiši imena redom kako sjedite u krugu i odaberi uloge (aplikacija predlaže raspored prema broju igrača).
-2. Mobitel ide u krug i svatko tajno vidi svoju ulogu.
-3. Ako je uključen gradonačelnik, svi ga javno biraju.
-Mobitel uvijek ide istim redom, od prvog do zadnjeg igrača po sjedenju: noću, pri podjeli uloga i pri glasanju.
+- **Mobitel je narator**: mobitel ide u krug, svatko tajno vidi ulogu, noću koristi sposobnost i tajno glasa. Rasprava je uživo.
+- **Samo uloge**: mobitel samo podijeli uloge, a igru vodi živi narator (dobiva skriveni popis uloga).
 
-4. **Noć:** mobitel ide u krug dva puta. Svaki živi igrač dobije potez:
-   - 1. krug: zaštitnik štiti, vidovnjak provjerava, Kupid spaja zaljubljene (prva noć), vukodlaci glasaju za žrtvu,
-     a ostali samo pritisnu Gotovo i dodaju mobitel dalje.
-   - 2. krug: vještica bira napitak života (baca ga na cijelo selo i spašava svakoga koga su vukodlaci napali, ne znajući koga), napitak smrti ili preskače (svaki napitak jednom u igri), alfa odlučuje o pretvaranju, djevojčica može provirivati,
-     zaljubljeni se upoznaju (prva noć).
-5. **Jutro:** aplikacija objavljuje tko je stradao. Lovac puca, a umrli gradonačelnik bira nasljednika.
-6. **Dan:** rasprava s odbrojavanjem, zatim javno glasanje (svaki igrač redom dodirne svoj izbor). Selo može i preskočiti glasanje.
-7. Igra završava kad pobijedi selo, vukodlaci ili mješoviti zaljubljeni. Na kraju se otkrivaju sve uloge i tijek igre.
+## Tijek igre
 
-Svaki igrač na početku automatski dobiva animirani lik (životinju) koji se prikazuje uz njegovo ime tijekom cijele igre.
+1. Upiši imena redom kako sjedite (redoslijed je važan i za Ludog znanstvenika) i odaberi uloge ili uzmi predloženi raspored.
+2. **Prva noć je ujedno podjela uloga**: svatko okrene kartu svoje uloge (vukodlaci vide čopor, sestre/braća jedni druge) i odmah odigra noćni potez. Predsjednik se objavljuje ujutro.
+3. **Svaka iduća noć**: mobitel ide u krug. Tko ima noćnu sposobnost, koristi je; ostali označe sumnjivca (bez učinka) da se po trajanju poteza ništa ne oda. Vukodlaci vide glasove čopora.
+4. **Jutro**: objava stradalih (uloga se otkriva ako je uključeno).
+5. **Dan**: rasprava s odbrojavanjem, zatim tajni dnevni krug za dnevne sposobnosti (Topnik, Svećenik, Gradonačelnik, Pacifist, Osvetnik iz sjene, Vuk noćne more, Vuk sjene) ako ih netko ima.
+6. **Glasanje**: tajno, redom. Nakon glasanja vidi se samo broj glasova po igraču i tko je izbačen, nikad tko je za koga glasao. Izjednačeno ili više suzdržanih znači da nitko ne ide.
+7. Igra završava kad pobijedi selo, vukodlaci, sekta, ljubavni par ili samostalna uloga. Na kraju se otkrivaju sve uloge i tijek igre.
 
-Nedovršena igra sprema se na mobitel i može se nastaviti s početnog ekrana.
-
-## Postavke igre
-
-Gradonačelnik, otkrivanje uloga eliminiranih, suzdržavanje pri glasanju, glasovna naracija i trajanje rasprave.
+Tajne poruke (npr. „zaljubljen si u…”, „postao si vukodlak”, „zamijenjena ti je uloga”) igrač vidi na svom idućem potezu. Informacijske uloge imaju zapis svojih saznanja.
+Nedovršena igra sprema se na mobitel i nastavlja s početnog ekrana; zaslon se ne gasi tijekom igre.
 
 ## Struktura
 
 ```
-App.tsx                    # odabir ekrana, spremanje igre, naracija
-src/engine/                # pravila igre (čisti TypeScript, bez sučelja)
-  types.ts  roles.ts  setup.ts  game.ts  rng.ts
-  __tests__/               # testovi pravila i nasumične simulacije cijelih igara
-src/screens/               # ekrani (postavke, podjela uloga, noć, dan, glasanje, kraj)
-src/components/ui.tsx      # zajednički elementi sučelja
-src/services.ts            # spremanje, naracija, vibracija
+App.tsx                  # navigacija, spremanje igre
+src/engine/              # pravila (čisti TypeScript, bez sučelja)
+  roles.ts               # sve uloge i njihovi opisi
+  game.ts                # noć, dan, glasanje, smrti i lančane posljedice, pobjeda
+  actions.ts             # što igrač smije napraviti na svom potezu
+  setup.ts               # predloženi rasporedi i provjera postave
+  __tests__/             # testovi pravila i tisuće nasumičnih simuliranih igara
+src/screens/             # ekrani (priprema, igra, pravila)
+src/ui/                  # zajednički elementi, vlastita grafika (SVG), tema
 ```
 
 ## Razvoj
@@ -58,4 +52,5 @@ src/services.ts            # spremanje, naracija, vibracija
 ```bash
 npm test           # testovi pravila
 npm run typecheck  # provjera tipova
+npx expo start --web   # brza proba u pregledniku
 ```

@@ -1,124 +1,145 @@
-// Osnovni tipovi igre Vukodlak (klasični set, poglavlje 14 pravilnika).
+import type { RoleId } from './roles';
 
-export type RoleId =
-  | 'seljanin'
-  | 'vukodlak'
-  | 'alfa'
-  | 'vidovnjak'
-  | 'vjestica'
-  | 'lovac'
-  | 'zastitnik'
-  | 'kupid'
-  | 'djevojcica';
+export type GameMode = 'narrator' | 'rolesOnly';
 
-export type Team = 'selo' | 'vukodlaci';
+export interface Settings {
+  /** Otkriva se uloga mrtvih igrača. */
+  revealOnDeath: boolean;
+  /** Trajanje rasprave u sekundama (0 = bez odbrojavanja). */
+  discussionSec: number;
+}
 
-export type Winner = 'selo' | 'vukodlaci' | 'zaljubljeni' | 'nitko';
+/** Stanje sposobnosti; briše se kad igrač dobije novu ulogu. */
+export interface RoleState {
+  selfHealUsed?: boolean;      // doktor
+  lastProtect?: number;        // doktor: koga je štitio prošle noći
+  lastProtectNight?: number;
+  hits?: number;               // tjelohranitelj
+  protectPotion?: boolean;     // vještica: eliksir iskorišten
+  poisonPotion?: boolean;      // vještica: otrov iskorišten
+  used?: boolean;              // jednokratne sposobnosti (svećenik, pacifist, medij, dječak, vuk sjene)
+  bullets?: number;            // topnik
+  lastShotDay?: number;        // topnik
+  arrows?: number;             // strijelac
+  mark?: number;               // strijelac: meta
+  markNight?: number;          // strijelac: noć označavanja
+  shotUsed?: boolean;          // osvetnik iz sjene
+  checkUsed?: boolean;         // osvetnik iz sjene
+  lastDayAct?: number;         // osvetnik iz sjene
+  avenge?: number;             // osvetnik, mladi vukodlak
+  trap?: number;               // lovac na zvijeri
+  trapNight?: number;
+  sleeps?: number;             // vuk noćne more: iskorištena uspavljivanja
+  resigned?: boolean;          // vuk vidovnjak
+  target?: number;             // pljačkaš grobova, lovac na glave
+  history?: string[];          // saznanja informacijskih uloga
+}
 
 export interface Player {
   id: number;
   name: string;
-  /** Trenutna uloga (alfa može pretvoriti igrača u običnog vukodlaka). */
+  avatar: number;
   role: RoleId;
-  /** Uloga dodijeljena na početku igre. */
-  originalRole: RoleId;
-  team: Team;
+  /** Uloga s kojom je igrač počeo (za završni pregled). */
+  startRole: RoleId;
   alive: boolean;
-  /** Id partnera ako je igrač zaljubljen (Kupid). */
-  lover?: number;
-  /** Igrač je pretvoren u vukodlaka (alfa). */
-  infected?: boolean;
-  /** Indeks automatski dodijeljenog lika (vidi avatars.ts). */
-  avatar?: number;
+  /** Uloga je javno poznata (gradonačelnik, topnik, princ, idiot, predsjednik...). */
+  revealed: boolean;
+  sect: boolean;
+  lover: boolean;
+  doused: boolean;
+  /** Idiot nakon izglasavanja. */
+  noVote: boolean;
+  princeUsed: boolean;
+  st: RoleState;
+  /** Tajne poruke koje igrač vidi na svom idućem potezu. */
+  notices: string[];
+  deathDay?: number;
+  deathCause?: string;
 }
 
-export interface Settings {
-  /** Otkrivaju li se uloge eliminiranih igrača. */
-  revealRoles: boolean;
-  /** Je li dopušteno suzdržavanje pri glasanju. */
-  allowAbstain: boolean;
-  /** Bira li se gradonačelnik na početku igre. */
-  useMayor: boolean;
-  /** Trajanje dnevne rasprave u sekundama. */
-  discussionSeconds: number;
-  /** Glasovna naracija. */
-  narration: boolean;
-}
+export type NightAction =
+  | { t: 'suspect'; target?: number }
+  | { t: 'see'; target: number }
+  | { t: 'detect'; a: number; b: number }
+  | { t: 'protect'; target: number }
+  | { t: 'witchElixir' }
+  | { t: 'witchPoison'; target: number }
+  | { t: 'avenge'; target: number }
+  | { t: 'mark'; target: number }
+  | { t: 'shoot' }
+  | { t: 'trap'; target: number }
+  | { t: 'visit'; target: number }
+  | { t: 'mute'; target: number }
+  | { t: 'revive'; target: number }
+  | { t: 'love'; a: number; b: number }
+  | { t: 'swap'; a: number; b: number }
+  | { t: 'sectHunt'; target: number }
+  | { t: 'kill'; target: number }
+  | { t: 'douse'; a: number; b: number }
+  | { t: 'ignite' }
+  | { t: 'convert'; target: number }
+  | { t: 'wolfVote'; target: number }
+  | { t: 'resign' };
 
-export type NightActionInput =
-  | { kind: 'none' }
-  | { kind: 'target'; target: number }
-  | { kind: 'cupid'; a: number; b: number }
-  | { kind: 'witch'; save: boolean; poison: number | null }
-  | { kind: 'alpha'; infect: boolean }
-  | { kind: 'girl'; peek: boolean };
-
-export interface NightState {
-  number: number;
-  /** 1: glavni krug (zaštita, provjere, Kupid, napad), 2: posljedični krug (vještica, alfa, zaljubljeni, djevojčica). */
-  lap: 1 | 2;
-  order: number[];
-  index: number;
-  guardTarget?: number;
-  seerTarget?: number;
-  /** Glasovi vukodlaka: id vukodlaka -> id žrtve. */
-  wolfVotes: Record<number, number>;
-  witchSave?: boolean;
-  witchPoison?: number;
-  alphaInfect?: boolean;
-  girlPeeked?: boolean;
-}
-
-export type VotePurpose = 'mayor' | 'day';
-
-export interface VoteState {
-  purpose: VotePurpose;
-  round: 1 | 2;
-  /** Kandidati (null = svi živi igrači). */
-  candidates: number[] | null;
-  /** Birači redom (živi igrači s pravom glasa). */
-  voters: number[];
-  index: number;
-  /** Birač -> kandidat (null = suzdržan). */
-  votes: Record<number, number | null>;
-}
-
-export type Pending =
-  | { kind: 'hunter'; playerId: number }
-  | { kind: 'mayorSuccessor'; playerId: number }
-  | { kind: 'mayorTiebreak'; candidates: number[] };
+export type DayAction =
+  | { t: 'gun'; target: number }
+  | { t: 'water'; target: number }
+  | { t: 'mayorReveal' }
+  | { t: 'pacify'; target: number }
+  | { t: 'vigShoot'; target: number }
+  | { t: 'vigCheck'; target: number }
+  | { t: 'nightmare'; target: number }
+  | { t: 'shadow' };
 
 export type Phase =
-  | { kind: 'reveal'; index: number }
-  | { kind: 'vote'; vote: VoteState }
-  | { kind: 'night' }
-  | { kind: 'morning' }
-  | { kind: 'discussion' }
-  | { kind: 'voteResult' }
-  | { kind: 'gameOver'; winner: Winner };
+  | 'reveal'      // podjela uloga
+  | 'intro'       // nakon podjele: objava predsjednika, pada prva noć
+  | 'narrator'    // način "samo prikaz uloga": pregled za živog naratora
+  | 'night'
+  | 'morning'
+  | 'discussion'
+  | 'dayActions'
+  | 'dayResults'
+  | 'vote'
+  | 'voteResult'
+  | 'end';
 
-export interface GameState {
-  version: 1;
-  players: Player[];
+export interface Winner {
+  key: string;
+  title: string;
+  text: string;
+  ids: number[];
+}
+
+export interface Game {
+  mode: GameMode;
   settings: Settings;
-  seed: number;
+  players: Player[];
+  /** Broj noći/dana: noć 1 je prije dana 1. */
+  day: number;
   phase: Phase;
-  /** Broj trenutne ili posljednje noći. */
-  nightNumber: number;
-  dayNumber: number;
-  night: NightState | null;
-  mayorId: number | null;
-  witchLifeUsed: boolean;
-  witchDeathUsed: boolean;
-  alphaUsed: boolean;
-  /** Igrač kojeg je zaštitnik štitio prethodne noći. */
-  guardLast: number | null;
-  /** Odluke koje se moraju donijeti odmah (lovac, nasljednik gradonačelnika...). */
-  pending: Pending[];
-  /** Javne obavijesti za trenutni ekran (jutro, rezultat glasanja). */
-  announcements: string[];
-  /** Tajne poruke koje igrač vidi na početku svog sljedećeg poteza. */
-  privateNotes: Record<number, string[]>;
-  /** Povijest igre (prikazuje se na kraju). */
-  history: string[];
+  turnOrder: number[];
+  turnIndex: number;
+  nightActs: { actor: number; a: NightAction }[];
+  dayActs: { actor: number; a: DayAction }[];
+  votes: Record<number, number | null>;
+  /** Poruke trenutne objave (jutro, dnevni događaji, rezultat glasanja). */
+  announce: string[];
+  log: string[];
+  /** Što je vuk vidovnjak otkrio čoporu. */
+  wolfIntel: string[];
+  lovers: [number, number] | null;
+  pendingSwap: [number, number] | null;
+  /** Igrači uspavani za iduću noć (vuk noćne more). */
+  sleepNext: number[];
+  sleepingNow: number[];
+  mutedDay: { id: number; day: number } | null;
+  noVoteDay: number | null;
+  shadowDay: number | null;
+  toughGuyDeath: { id: number; day: number } | null;
+  lynched: number | null;
+  /** Igrači koji su umrli u zadnjoj objavi (za prikaz kartica). */
+  recentDeaths: number[];
+  winner: Winner | null;
 }

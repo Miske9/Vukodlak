@@ -1,298 +1,389 @@
-import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Platform, Text, View } from 'react-native';
+import { daySteps, nightSteps, packVotes } from '../engine/actions';
 import {
-  alivePlayers,
-  player,
-  roleName,
-  ROLES,
-  tallyVotes,
-  voteOptions,
-  wolfPack,
-  type Action,
-  type GameState,
-  type Pending,
-  type Winner,
-} from '../engine';
-import { Avatar, BigPlayer, Body, Button, Card, PlayerBadge, PlayerPicker, Row, Screen, Spacer, Subtitle, Title, colors } from '../components/ui';
-import { buzz } from '../services';
+  afterDiscussion, alivePlayers, canVote, castVote, isMuted, isWolfTeam, nextRevealTurn, P as getP, privateInfo,
+  startDiscussion, startNight, startVote, submitDay, submitNight, toEnd, voteWeight,
+} from '../engine/game';
+import { role } from '../engine/roles';
+import type { Game, Player } from '../engine/types';
+import { StepRunner } from '../ui/StepRunner';
+import {
+  Avatar, Btn, Bullet, Card, Divider, H1, H2, Kicker, P, PassCover, PlayerPicker, RoleCard, RoleIcon, Row, Screen,
+  SkyBadge, TeamTag, TimerRing, Tone,
+} from '../ui/components';
+import { C, F, teamColor } from '../ui/theme';
 
-type Dispatch = (a: Action) => void;
+type Props = { g: Game; setG: (g: Game) => void; onExit: () => void; onRematch: () => void };
 
-// ---------- Podjela uloga ----------
-
-export function RevealScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
-  if (state.phase.kind !== 'reveal') return null;
-  const me = state.players[state.phase.index];
-  return <RevealTurn key={me.id} state={state} meId={me.id} dispatch={dispatch} />;
+export function GameView(props: Props) {
+  const { g } = props;
+  const key = `${g.phase}-${g.day}-${g.turnIndex}`;
+  switch (g.phase) {
+    case 'reveal': return <RevealTurn key={key} {...props} />;
+    case 'intro': return <Intro {...props} />;
+    case 'narrator': return <NarratorSheet {...props} />;
+    case 'night': return <NightTurn key={key} {...props} />;
+    case 'morning':
+    case 'dayResults':
+    case 'voteResult': return <Announce key={key} {...props} />;
+    case 'discussion': return <Discussion key={key} {...props} />;
+    case 'dayActions': return <DayTurn key={key} {...props} />;
+    case 'vote': return <VoteTurn key={key} {...props} />;
+    case 'end': return <EndScreen {...props} />;
+  }
 }
 
-function RevealTurn({ state, meId, dispatch }: { state: GameState; meId: number; dispatch: Dispatch }) {
-  const [shown, setShown] = useState(false);
-  const me = player(state, meId);
-  const role = ROLES[me.role];
+const current = (g: Game) => getP(g, g.turnOrder[g.turnIndex]);
 
+function ExitLink({ onExit }: { onExit: () => void }) {
+  const ask = () => {
+    if (Platform.OS === 'web') return onExit();
+    Alert.alert('Prekinuti igru?', 'Igra ostaje spremljena i možeš je nastaviti s početnog ekrana.', [
+      { text: 'Odustani', style: 'cancel' },
+      { text: 'Izađi', onPress: onExit },
+    ]);
+  };
+  return <Text onPress={ask} style={{ color: C.faint, textAlign: 'center', paddingVertical: 4, fontFamily: F.bold, fontSize: 13 }}>☰ Izbornik</Text>;
+}
+
+function TurnBar({ label, g }: { label: string; g: Game }) {
+  const n = g.turnOrder.length;
+  return (
+    <View style={{ gap: 6 }}>
+      <Kicker>{label}</Kicker>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {g.turnOrder.map((_, i) => (
+          <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= g.turnIndex ? C.moon : 'rgba(255,255,255,0.12)', maxWidth: 400 / n }} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function RoleHeader({ g, p }: { g: Game; p: Player }) {
+  const r = role(p.role);
+  const info = privateInfo(g, p.id);
+  return (
+    <Card accent={p.sect ? C.sect : teamColor(r.team)}>
+      <Row>
+        <RoleIcon id={p.role} size={60} sect={p.sect} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ color: C.dim, fontSize: 13, fontFamily: F.semi }}>{p.name}, tvoja uloga je</Text>
+          <Text style={{ color: C.text, fontSize: 22, fontFamily: F.displayBlack }}>{r.name}</Text>
+          <TeamTag id={p.role} sect={p.sect} />
+        </View>
+      </Row>
+      {info.length ? <View style={{ marginTop: 6 }}>{info.map((line, i) => <Bullet key={i}>{line}</Bullet>)}</View> : null}
+    </Card>
+  );
+}
+
+function Notices({ p }: { p: Player }) {
+  if (!p.notices.length) return null;
+  return (
+    <Card accent={C.moon} glow style={{ backgroundColor: 'rgba(58,46,16,0.85)' }}>
+      <Kicker>📜 Tajna poruka samo za tebe</Kicker>
+      {p.notices.map((n, i) => <P key={i} style={{ fontFamily: F.semi }}>{n}</P>)}
+    </Card>
+  );
+}
+
+// ───────── Podjela uloga (način "samo uloge") ─────────
+
+function RevealTurn({ g, setG, onExit }: Props) {
+  const p = current(g);
+  const [shown, setShown] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (!shown) return <PassCover player={p} title={`Podjela uloga · ${g.turnIndex + 1}/${g.turnOrder.length}`} onReady={() => setShown(true)} />;
+  const info = privateInfo(g, p.id);
+  return (
+    <Screen footer={<><Btn title="Sakrij i dodaj dalje" disabled={!open} onPress={() => setG(nextRevealTurn(g))} /><ExitLink onExit={onExit} /></>}>
+      <TurnBar label="Podjela uloga" g={g} />
+      <RoleCard player={p} onRevealed={() => setOpen(true)}>
+        {info.length ? <View style={{ alignSelf: 'stretch', marginTop: 6 }}>{info.map((l, i) => <Bullet key={i}>{l}</Bullet>)}</View> : null}
+      </RoleCard>
+    </Screen>
+  );
+}
+
+function Intro({ g, setG, onExit }: Props) {
+  return (
+    <Screen scroll={false} footer={<><Btn title="🌙 Pada noć" onPress={() => setG(startNight(g))} /><ExitLink onExit={onExit} /></>}>
+      <View style={{ flex: 1, justifyContent: 'center', gap: 14 }}>
+        <SkyBadge kind="night" />
+        <H1 style={{ textAlign: 'center' }}>Uloge su podijeljene</H1>
+      </View>
+    </Screen>
+  );
+}
+
+function NarratorSheet({ g, onExit, onRematch }: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Screen footer={<><Btn title="Nova podjela (isti igrači)" onPress={onRematch} /><Btn title="Početni ekran" kind="ghost" onPress={onExit} /></>}>
+      <SkyBadge kind="night" />
+      <H1 style={{ textAlign: 'center' }}>Igru vodi narator</H1>
+      <P dim style={{ textAlign: 'center' }}>Uloge su podijeljene. Od sada igru vodi živi narator. Popis uloga smije vidjeti samo on.</P>
+      {!open ? (
+        <Btn title="🔒 Prikaži popis naratoru" kind="ghost" onPress={() => setOpen(true)} />
+      ) : (
+        <Card>
+          {g.players.map((p) => (
+            <Row key={p.id} style={{ paddingVertical: 4 }}>
+              <Avatar player={p} size={38} />
+              <Text style={{ color: C.text, flex: 1, fontSize: 16, fontFamily: F.bold }}>{p.name}</Text>
+              <Text style={{ color: teamColor(role(p.role).team), fontFamily: F.black }}>{role(p.role).emoji} {role(p.role).name}</Text>
+            </Row>
+          ))}
+          {g.players.filter((p) => p.st.target !== undefined).map((p) => (
+            <P key={p.id} dim>{role(p.role).name} ({p.name}) ima metu: {getP(g, p.st.target!).name}</P>
+          ))}
+          <Btn small kind="ghost" title="Sakrij" onPress={() => setOpen(false)} />
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+// ───────── Noć ─────────
+
+function NightTurn({ g, setG, onExit }: Props) {
+  const p = current(g);
+  const firstNight = g.day === 1;
+  const [shown, setShown] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [acting, setActing] = useState(!firstNight);
+  const steps = useMemo(() => nightSteps(g, p.id), [g, p.id]);
   if (!shown) {
+    return <PassCover player={p} title={firstNight ? `🌙 Prva noć · uloge · ${g.turnIndex + 1}/${g.turnOrder.length}` : `🌙 Noć ${g.day} · ${g.turnIndex + 1}/${g.turnOrder.length}`} onReady={() => setShown(true)} />;
+  }
+
+  // Prva noć: igrač najprije okrene kartu uloge, a zatim odmah igra svoj potez.
+  if (!acting) {
+    const info = privateInfo(g, p.id);
     return (
-      <Screen center>
-        <Body muted style={{ textAlign: 'center' }}>
-          Podjela uloga · {me.id + 1} od {state.players.length}
-        </Body>
-        <Title>Daj mobitel igraču</Title>
-        <BigPlayer player={me} />
-        <Body muted style={{ textAlign: 'center' }}>
-          Ovo je tvoj lik u igri.
-        </Body>
-        <Spacer size={16} />
-        <Button label={`Ja sam ${me.name}, pokaži ulogu`} onPress={() => setShown(true)} />
+      <Screen footer={<><Btn title="Kreni u noć →" disabled={!cardOpen} onPress={() => setActing(true)} /><ExitLink onExit={onExit} /></>}>
+        <TurnBar label="Prva noć · tvoja uloga" g={g} />
+        <RoleCard player={p} onRevealed={() => setCardOpen(true)}>
+          {info.length ? <View style={{ alignSelf: 'stretch', marginTop: 6 }}>{info.map((l, i) => <Bullet key={i}>{l}</Bullet>)}</View> : null}
+        </RoleCard>
       </Screen>
     );
   }
 
-  const pack = wolfPack(state).filter((w) => w.id !== me.id);
+  const votes = isWolfTeam(p) ? packVotes(g) : [];
   return (
-    <Screen center>
-      <View style={{ alignItems: 'center' }}>
-        <Avatar player={me} size={72} />
-      </View>
-      <Text style={{ fontSize: 64, textAlign: 'center' }}>{role.emoji}</Text>
-      <Title>{role.name}</Title>
-      <Text style={{ color: role.team === 'vukodlaci' ? colors.wolf : colors.village, textAlign: 'center', fontSize: 18, fontWeight: '700' }}>
-        {role.team === 'vukodlaci' ? 'Skupina: vukodlaci' : 'Skupina: selo'}
-      </Text>
-      <Card>
-        <Body>{role.description}</Body>
-        {role.team === 'vukodlaci' && (
-          <>
-            <Body muted>{pack.length ? 'Tvoj čopor:' : 'Ti si jedini vukodlak.'}</Body>
-            <Row style={{ flexWrap: 'wrap' }}>
-              {pack.map((w) => (
-                <PlayerBadge key={w.id} player={w} size={44} />
-              ))}
-            </Row>
-          </>
-        )}
-      </Card>
-      <Button
-        label="Zapamtio/la sam, sakrij"
-        onPress={() => {
-          buzz();
-          dispatch({ type: 'revealNext' });
-        }}
-      />
-    </Screen>
-  );
-}
-
-// ---------- Glasanje ----------
-
-export function VoteScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
-  if (state.phase.kind !== 'vote') return null;
-  const vote = state.phase.vote;
-  const voter = player(state, vote.voters[vote.index]);
-  const options = voteOptions(state, vote);
-  const isMayor = vote.purpose === 'day' && state.mayorId === voter.id;
-  const tally = tallyVotes(state, vote);
-  const title = vote.purpose === 'mayor' ? 'Izbor gradonačelnika' : `Dan ${state.dayNumber} · glasanje`;
-
-  return (
-    <Screen>
-      <Title>{title}</Title>
-      {vote.round === 2 && <Body style={{ color: colors.accent, textAlign: 'center' }}>Ponovno glasanje između izjednačenih</Body>}
-      {state.announcements.length > 0 && vote.index === 0 && (
-        <Card>
-          {state.announcements.map((a, i) => (
-            <Body key={i}>{a}</Body>
-          ))}
+    <Screen footer={<ExitLink onExit={onExit} />}>
+      <TurnBar label={`Noć ${g.day}`} g={g} />
+      <Notices p={p} />
+      <RoleHeader g={g} p={p} />
+      {isWolfTeam(p) ? (
+        <Card accent={C.wolves}>
+          <Kicker style={{ color: C.wolves }}>🐺 Glasovi čopora ove noći</Kicker>
+          {votes.length ? votes.map((v, i) => <P key={i}>{v}</P>) : <P dim>Još nitko nije glasao.</P>}
         </Card>
-      )}
-      <Body muted style={{ textAlign: 'center' }}>
-        Glasanje je javno. Glas {vote.index + 1} od {vote.voters.length}.
-      </Body>
-      <View style={{ alignItems: 'center' }}>
-        <Avatar player={voter} size={84} />
+      ) : null}
+      <StepRunner g={g} actor={p.id} steps={steps} onDone={(acts) => setG(submitNight(g, p.id, acts))} />
+    </Screen>
+  );
+}
+
+// ───────── Objave ─────────
+
+function DeathCard({ g, p }: { g: Game; p: Player }) {
+  const r = role(p.role);
+  const shown = g.settings.revealOnDeath;
+  return (
+    <Card accent={C.danger} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Avatar player={p} size={56} dead />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: C.text, fontFamily: F.displayBlack, fontSize: 20 }}>{p.name}</Text>
+        <Text style={{ color: C.blood, fontFamily: F.semi, fontSize: 14 }}>{p.deathCause}</Text>
+        {shown ? <Text style={{ color: teamColor(r.team), fontFamily: F.black, fontSize: 14 }}>{r.emoji} {r.name}{p.sect ? ' · sekta' : ''}</Text> : null}
       </View>
-      <Text style={{ color: colors.text, fontSize: 26, fontWeight: '800', textAlign: 'center' }}>
-        {voter.name} glasa za{isMayor ? ' (dvostruki glas)' : ''}:
-      </Text>
-      <PlayerPicker
-        options={options.map((id) => ({ id, avatar: player(state, id).avatar, label: player(state, id).name, hint: tally[id] ? `${tally[id]} gl.` : undefined }))}
-        selected={[]}
-        onSelect={(id) => dispatch({ type: 'castVote', target: id })}
-      />
-      {state.settings.allowAbstain && <Button label="Suzdržan/a" variant="secondary" onPress={() => dispatch({ type: 'castVote', target: null })} />}
-      {vote.purpose === 'day' && (
-        <Button label="Selo preskače glasanje (nitko ne ispada)" variant="secondary" onPress={() => dispatch({ type: 'skipVote' })} />
-      )}
-    </Screen>
-  );
-}
-
-// ---------- Jutro i rezultat glasanja ----------
-
-export function AnnouncementScreen({
-  state,
-  dispatch,
-  title,
-  emoji,
-  continueLabel,
-}: {
-  state: GameState;
-  dispatch: Dispatch;
-  title: string;
-  emoji: string;
-  continueLabel: string;
-}) {
-  return (
-    <Screen center>
-      <Text style={{ fontSize: 64, textAlign: 'center' }}>{emoji}</Text>
-      <Title>{title}</Title>
-      <Card>
-        {state.announcements.length ? state.announcements.map((a, i) => <Body key={i}>{a}</Body>) : <Body>Ništa novo.</Body>}
-      </Card>
-      {state.pending.length > 0 ? (
-        <PendingView state={state} pending={state.pending[0]} dispatch={dispatch} />
-      ) : (
-        <Button label={continueLabel} onPress={() => dispatch({ type: 'continue' })} />
-      )}
-      <AliveList state={state} />
-    </Screen>
-  );
-}
-
-function PendingView({ state, pending, dispatch }: { state: GameState; pending: Pending; dispatch: Dispatch }) {
-  let actor: string;
-  let question: string;
-  let options: number[];
-  if (pending.kind === 'hunter') {
-    actor = player(state, pending.playerId).name;
-    question = `🏹 Lovac ${actor} umire i odabire koga će ustrijeliti:`;
-    options = alivePlayers(state).map((p) => p.id);
-  } else if (pending.kind === 'mayorSuccessor') {
-    actor = player(state, pending.playerId).name;
-    question = `🎖️ Gradonačelnik ${actor} je eliminiran i bira nasljednika:`;
-    options = alivePlayers(state).map((p) => p.id);
-  } else {
-    actor = state.mayorId !== null ? player(state, state.mayorId).name : 'Gradonačelnik';
-    question = `🎖️ Gradonačelnik ${actor} odlučuje tko ispada:`;
-    options = pending.candidates;
-  }
-  return (
-    <Card style={{ borderColor: colors.accent }}>
-      <Body>{question}</Body>
-      <PlayerPicker
-        options={options.map((id) => ({ id, avatar: player(state, id).avatar, label: player(state, id).name }))}
-        selected={[]}
-        onSelect={(id) => {
-          buzz();
-          dispatch({ type: 'resolvePending', target: id });
-        }}
-      />
+      {shown ? <RoleIcon id={p.role} size={44} /> : null}
     </Card>
   );
 }
 
-function AliveList({ state }: { state: GameState }) {
-  const dead = state.players.filter((p) => !p.alive);
+function VoteTally({ g }: { g: Game }) {
+  if (g.shadowDay === g.day) return <Card><P dim style={{ textAlign: 'center' }}>🌑 Sjena je sakrila glasanje.</P></Card>;
+  const tally = new Map<number | null, number>();
+  for (const [v, t] of Object.entries(g.votes)) tally.set(t, (tally.get(t) ?? 0) + voteWeight(g, getP(g, Number(v))));
+  const rows = [...tally].sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  if (!rows.length) return null;
   return (
     <Card>
-      <Body muted>Živi igrači ({alivePlayers(state).length}):</Body>
-      <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        {alivePlayers(state).map((p) => (
-          <PlayerBadge key={p.id} player={p} size={44} caption={p.id === state.mayorId ? '🎖️ gradonačelnik' : undefined} />
-        ))}
-      </Row>
-      {dead.length > 0 && (
-        <>
-          <Body muted>Eliminirani:</Body>
-          <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            {dead.map((p) => (
-              <PlayerBadge key={p.id} player={p} size={36} dead caption={state.settings.revealRoles ? roleName(p.role) : undefined} />
-            ))}
+      <Kicker style={{ color: C.dim }}>Broj glasova (glasanje je tajno)</Kicker>
+      {rows.map(([t, w]) => (
+        <View key={String(t)} style={{ gap: 4, marginTop: 6 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ color: C.text, fontFamily: F.bold, fontSize: 15 }}>{t === null ? '🤷 Suzdržani' : getP(g, t).name}</Text>
+            <Text style={{ color: C.moon, fontFamily: F.black, fontSize: 15 }}>{w}</Text>
           </Row>
-        </>
-      )}
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+            <View style={{ width: `${(w / max) * 100}%`, height: 8, borderRadius: 4, backgroundColor: t === null ? C.faint : t === g.lynched ? C.danger : C.moon }} />
+          </View>
+        </View>
+      ))}
     </Card>
   );
 }
 
-// ---------- Rasprava ----------
-
-export function DiscussionScreen({ state, dispatch, onQuit }: { state: GameState; dispatch: Dispatch; onQuit: () => void }) {
-  const [left, setLeft] = useState(state.settings.discussionSeconds);
-  const [running, setRunning] = useState(true);
-
-  useEffect(() => {
-    if (!running || left <= 0) return;
-    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, running]);
-
-  useEffect(() => {
-    if (left === 0) buzz();
-  }, [left]);
-
-  const mm = Math.floor(Math.max(left, 0) / 60);
-  const ss = String(Math.max(left, 0) % 60).padStart(2, '0');
+function Announce({ g, setG, onExit }: Props) {
+  const ph = g.phase;
+  const deaths = g.recentDeaths.map((id) => getP(g, id));
+  const messages = g.announce.filter((a) => !a.startsWith('💀') && !a.startsWith('🗳️') && !a.startsWith('🌑 Sjena je sakrila'));
+  const next = () => {
+    if (g.winner) return setG(toEnd(g));
+    if (ph === 'morning') return setG(startDiscussion(g));
+    if (ph === 'dayResults') return setG(startVote(g));
+    return setG(startNight(g));
+  };
+  const label = g.winner ? '🏆 Kraj igre' : ph === 'morning' ? '☀️ Počni raspravu' : ph === 'dayResults' ? '🗳️ Na glasanje' : '🌙 Pada noć';
+  const tone: Tone = ph === 'voteResult' ? (deaths.length ? 'blood' : 'night') : 'day';
+  const title = ph === 'morning' ? `Svanuo je dan ${g.day}` : ph === 'dayResults' ? 'Događaji dana' : 'Presuda sela';
   return (
-    <Screen center>
-      <Text style={{ fontSize: 64, textAlign: 'center' }}>☀️</Text>
-      <Title>Dan {state.dayNumber} · rasprava</Title>
-      <Body muted style={{ textAlign: 'center' }}>
-        Raspravljajte, optužujte i branite se. Optuženi ima oko 30 sekundi za obranu.
-      </Body>
-      <Text style={{ color: left > 0 ? colors.text : colors.danger, fontSize: 72, fontWeight: '800', textAlign: 'center' }}>
-        {mm}:{ss}
-      </Text>
-      <View style={{ gap: 10 }}>
-        <Button label={running ? 'Pauza' : 'Nastavi odbrojavanje'} variant="secondary" onPress={() => setRunning((r) => !r)} />
-        <Button label="Idemo na glasanje" onPress={() => dispatch({ type: 'continue' })} />
-        <Button label="Preskoči glasanje (nitko ne ispada)" variant="secondary" onPress={() => dispatch({ type: 'skipVote' })} />
+    <Screen tone={tone} footer={<><Btn title={label} onPress={next} /><ExitLink onExit={onExit} /></>}>
+      {ph === 'morning' ? <SkyBadge kind="day" /> : null}
+      <Kicker style={{ textAlign: 'center' }}>{ph === 'morning' ? 'Pročitajte naglas' : ph === 'voteResult' ? `Dan ${g.day}` : 'Objava'}</Kicker>
+      <H1 style={{ textAlign: 'center' }}>{title}</H1>
+      {ph === 'voteResult' ? <VoteTally g={g} /> : null}
+      {deaths.length ? <Divider label={ph === 'voteResult' ? 'IZBAČEN' : 'STRADALI'} color={C.blood} /> : null}
+      {deaths.map((p) => <DeathCard key={p.id} g={g} p={p} />)}
+      {messages.length ? (
+        <Card>
+          {messages.map((a, i) => <P key={i} style={{ fontFamily: F.semi }}>{a}</P>)}
+        </Card>
+      ) : null}
+      {ph === 'morning' && deaths.length ? <P dim style={{ textAlign: 'center' }}>Mrtvi od sada šute i ne glasaju.</P> : null}
+    </Screen>
+  );
+}
+
+// ───────── Dan ─────────
+
+function Discussion({ g, setG, onExit }: Props) {
+  const total = g.settings.discussionSec;
+  const [left, setLeft] = useState(total);
+  useEffect(() => {
+    if (!total) return;
+    const t = setInterval(() => setLeft((x) => Math.max(0, x - 1)), 1000);
+    return () => clearInterval(t);
+  }, [total]);
+  const alive = alivePlayers(g);
+  const dead = g.players.filter((p) => !p.alive);
+  return (
+    <Screen tone="day" footer={<><Btn title="Završi raspravu" onPress={() => setG(afterDiscussion(g))} /><ExitLink onExit={onExit} /></>}>
+      <Kicker style={{ textAlign: 'center' }}>Dan {g.day}</Kicker>
+      <H1 style={{ textAlign: 'center' }}>Rasprava</H1>
+      {total ? <TimerRing left={left} total={total} /> : null}
+      <P dim style={{ textAlign: 'center' }}>Optužujte, branite se, lažite. Na kraju selo glasa.</P>
+      <Divider label={`ŽIVI · ${alive.length}`} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' }}>
+        {alive.map((p) => (
+          <View key={p.id} style={{ alignItems: 'center', width: 76, gap: 3 }}>
+            <Avatar player={p} size={52} ring={p.revealed ? C.moon : undefined} />
+            <Text style={{ color: C.text, fontSize: 13, fontFamily: F.bold }} numberOfLines={1}>{p.name}</Text>
+            {p.revealed ? <Text style={{ color: C.moon, fontSize: 11, fontFamily: F.bold }} numberOfLines={1}>{role(p.role).name}</Text> : null}
+            {isMuted(g, p.id) ? <Text style={{ color: C.danger, fontSize: 11, fontFamily: F.bold }}>🤐 šuti</Text> : null}
+          </View>
+        ))}
       </View>
-      <AliveList state={state} />
-      <Button label="Izađi u izbornik (igra ostaje spremljena)" variant="secondary" onPress={onQuit} />
+      {dead.length ? (
+        <>
+          <Divider label="GROBLJE" color={C.faint} />
+          <Card>
+            {dead.map((p) => (
+              <Row key={p.id} style={{ paddingVertical: 2 }}>
+                <Avatar player={p} size={32} />
+                <Text style={{ color: C.dim, fontFamily: F.bold, flex: 1 }}>{p.name}</Text>
+                {g.settings.revealOnDeath ? <Text style={{ color: teamColor(role(p.role).team), fontFamily: F.bold, fontSize: 13 }}>{role(p.role).emoji} {role(p.role).name}</Text> : null}
+              </Row>
+            ))}
+          </Card>
+        </>
+      ) : null}
     </Screen>
   );
 }
 
-// ---------- Kraj igre ----------
-
-const WINNER_EMOJI: Record<Winner, string> = { selo: '🏡', vukodlaci: '🐺', zaljubljeni: '💘', nitko: '🪦' };
-
-export function GameOverScreen({ state, onNewGame }: { state: GameState; onNewGame: () => void }) {
-  if (state.phase.kind !== 'gameOver') return null;
-  const winner = state.phase.winner;
+function DayTurn({ g, setG, onExit }: Props) {
+  const p = current(g);
+  const [shown, setShown] = useState(false);
+  const steps = useMemo(() => daySteps(g, p.id), [g, p.id]);
+  if (!shown) return <PassCover tone="day" player={p} title={`☀️ Dnevni krug · ${g.turnIndex + 1}/${g.turnOrder.length}`} onReady={() => setShown(true)} />;
   return (
-    <Screen>
-      <Text style={{ fontSize: 80, textAlign: 'center' }}>{WINNER_EMOJI[winner]}</Text>
-      <Title>Kraj igre</Title>
-      <Card>
-        {state.announcements.map((a, i) => (
-          <Body key={i}>{a}</Body>
-        ))}
-      </Card>
-      <Subtitle>Uloge</Subtitle>
-      <Card>
-        {state.players.map((p) => (
-          <Row key={p.id}>
-            <Avatar player={p} size={40} dead={!p.alive} />
-            <Body muted={!p.alive} style={{ flex: 1 }}>
-              {p.name}: {ROLES[p.role].emoji} {roleName(p.role)}
-              {p.infected ? ` (prije: ${roleName(p.originalRole)})` : ''}
-              {p.lover !== undefined ? ' 💘' : ''}
-              {p.id === state.mayorId ? ' 🎖️' : ''}
-            </Body>
-          </Row>
-        ))}
-      </Card>
-      <Subtitle>Tijek igre</Subtitle>
-      <Card>
-        {state.history.map((h, i) => (
-          <Body key={i} muted={!h.startsWith('—')}>
-            {h}
-          </Body>
-        ))}
-      </Card>
-      <Button label="Nova igra" onPress={onNewGame} />
+    <Screen tone="day" footer={<ExitLink onExit={onExit} />}>
+      <TurnBar label="Dnevni krug" g={g} />
+      <Notices p={p} />
+      <RoleHeader g={g} p={p} />
+      {steps.length ? (
+        <StepRunner g={g} actor={p.id} steps={steps} onDone={(acts) => setG(submitDay(g, p.id, acts))} />
+      ) : (
+        <>
+          <P dim>Danas nemaš dnevnu sposobnost.</P>
+          <Btn title="Gotovo, dodaj dalje" onPress={() => setG(submitDay(g, p.id, []))} />
+        </>
+      )}
     </Screen>
   );
 }
+
+function VoteTurn({ g, setG, onExit }: Props) {
+  const p = current(g);
+  const [shown, setShown] = useState(false);
+  const [sel, setSel] = useState<number[]>([]);
+  if (!shown) return <PassCover tone="day" player={p} title={`🗳️ Glasanje · ${g.turnIndex + 1}/${g.turnOrder.length}`} onReady={() => setShown(true)} />;
+  const silent = g.players.filter((o) => o.alive && !canVote(g, o));
+  return (
+    <Screen tone="day" footer={<><Btn title={sel.length ? `⚖️ Glasaj protiv: ${getP(g, sel[0]).name}` : 'Odaberi igrača'} disabled={!sel.length} onPress={() => setG(castVote(g, p.id, sel[0]))} /><Btn title="Suzdržan" kind="ghost" onPress={() => setG(castVote(g, p.id, null))} /><ExitLink onExit={onExit} /></>}>
+      <TurnBar label="Tajno glasanje" g={g} />
+      <Notices p={p} />
+      <H1>Koga izbacujete iz sela?</H1>
+      <P dim>{p.name}, nitko neće vidjeti za koga si glasao.{p.role === 'mayor' && p.revealed ? ' Kao Gradonačelnik imaš dvostruki glas.' : ''}</P>
+      <PlayerPicker players={g.players.filter((o) => o.alive)} selected={sel} onChange={setSel} max={1} filter={(o) => o.alive && o.id !== p.id} note={(o) => (o.revealed ? role(o.role).name : undefined)} />
+      {silent.length ? <P dim>Ne glasaju: {silent.map((o) => o.name).join(', ')}</P> : null}
+    </Screen>
+  );
+}
+
+// ───────── Kraj ─────────
+
+function EndScreen({ g, onExit, onRematch }: Props) {
+  const w = g.winner!;
+  const [log, setLog] = useState(false);
+  const winners = g.players.filter((p) => w.ids.includes(p.id));
+  const losers = g.players.filter((p) => !w.ids.includes(p.id));
+  const row = (p: Player, won: boolean) => {
+    const r = role(p.role);
+    return (
+      <Row key={p.id} style={{ paddingVertical: 5 }}>
+        <Avatar player={p} size={42} ring={won ? C.moon : undefined} dead={false} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 16, fontFamily: won ? F.black : F.bold }}>{p.name}{p.alive ? '' : ' 🪦'}</Text>
+          <Text style={{ color: C.dim, fontSize: 12, fontFamily: F.semi }}>
+            {p.startRole !== p.role ? `${role(p.startRole).name} → ` : ''}{p.sect ? 'sekta · ' : ''}{p.lover ? '💘 · ' : ''}{p.alive ? 'preživio' : p.deathCause ?? ''}
+          </Text>
+        </View>
+        <RoleIcon id={p.role} size={36} />
+        <Text style={{ color: teamColor(r.team), fontFamily: F.black, fontSize: 13, width: 92 }} numberOfLines={2}>{r.name}</Text>
+      </Row>
+    );
+  };
+  return (
+    <Screen tone={w.key === 'village' ? 'day' : w.key === 'wolves' ? 'blood' : 'night'} footer={<><Btn title="Nova igra s istom ekipom" onPress={onRematch} /><Btn title="Početni ekran" kind="ghost" onPress={onExit} /></>}>
+      <Text style={{ fontSize: 72, textAlign: 'center' }}>🏆</Text>
+      <H1 style={{ textAlign: 'center', color: C.moon, fontSize: 32 }}>{w.title}</H1>
+      <P style={{ textAlign: 'center' }}>{w.text}</P>
+      {winners.length ? <><Divider label="POBJEDNICI" /><Card accent={C.moon} glow>{winners.map((p) => row(p, true))}</Card></> : null}
+      {losers.length ? <><Divider label="OSTALI" color={C.faint} /><Card>{losers.map((p) => row(p, false))}</Card></> : null}
+      <Btn small kind="ghost" title={log ? 'Sakrij tijek igre' : '📖 Prikaži tijek igre'} onPress={() => setLog(!log)} />
+      {log ? <Card>{g.log.length ? g.log.map((l, i) => <P key={i} dim style={{ fontSize: 14 }}>{l}</P>) : <P dim>Nema zapisa.</P>}</Card> : null}
+    </Screen>
+  );
+}
+
+export { H2 };

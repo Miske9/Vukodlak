@@ -1,152 +1,116 @@
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useKeepAwake } from 'expo-keep-awake';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { createGame, randomSeed, reduce, type Action, type GameState, type RoleCounts, type Settings } from './src/engine';
-import { AnnouncementScreen, DiscussionScreen, GameOverScreen, RevealScreen, VoteScreen } from './src/screens/GameScreens';
-import { NightScreen } from './src/screens/NightScreen';
-import { HomeScreen, PlayersScreen, RolesScreen, RulesScreen } from './src/screens/SetupScreens';
-import { loadGame, loadNames, saveGame, saveNames, speak, stopSpeaking } from './src/services';
+import { View } from 'react-native';
+import { useFonts } from 'expo-font';
+import { Cinzel_700Bold, Cinzel_900Black } from '@expo-google-fonts/cinzel';
+import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
+import { createGame, DEFAULT_SETTINGS } from './src/engine/game';
+import { buildRoleList, RoleCounts } from './src/engine/setup';
+import type { Game, GameMode, Settings } from './src/engine/types';
+import { HomeScreen, PlayersScreen, RolesScreen } from './src/screens/SetupScreens';
+import { RulesScreen } from './src/screens/RulesScreen';
+import { GameView } from './src/screens/GameScreens';
+import { C } from './src/ui/theme';
 
-type Menu = 'home' | 'players' | 'roles' | 'rules' | 'game';
+const SAVE_KEY = 'vukodlak.igra.v2';
+const SETUP_KEY = 'vukodlak.postava.v1';
 
-/** Tekst koji pripovjedač izgovara naglas kad igra uđe u novu fazu. */
-function narration(state: GameState): string | null {
-  const ph = state.phase;
-  switch (ph.kind) {
-    case 'vote':
-      if (ph.vote.index !== 0) return null;
-      if (ph.vote.round === 2) return 'Izjednačeno. Ponovno glasanje između izjednačenih.';
-      return ph.vote.purpose === 'mayor' ? 'Izaberite gradonačelnika.' : 'Vrijeme je za glasanje.';
-    case 'night':
-      if (state.night && state.night.index === 0 && state.night.lap === 1)
-        return 'Pada noć. Mobitel ide u krug, a ostali neka ne gledaju u ekran.';
-      return null;
-    case 'morning':
-      return `Selo se budi. ${state.announcements.join(' ')}`;
-    case 'voteResult':
-    case 'gameOver':
-      return state.announcements.join(' ');
-    default:
-      return null;
-  }
-}
-
-function phaseKey(state: GameState): string {
-  const ph = state.phase;
-  if (ph.kind === 'vote') return `vote-${ph.vote.purpose}-${state.dayNumber}-${ph.vote.round}-${ph.vote.index}`;
-  if (ph.kind === 'night') return `night-${state.nightNumber}-${state.night?.lap}-${state.night?.index}`;
-  return `${ph.kind}-${state.dayNumber}-${state.announcements.length}`;
-}
+type Route = 'home' | 'players' | 'roles' | 'rules' | 'game';
+interface Saved { names: string[]; counts?: RoleCounts; mode?: GameMode; settings?: Settings }
 
 export default function App() {
-  const [menu, setMenu] = useState<Menu>('home');
-  const [game, setGame] = useState<GameState | null>(null);
-  const [savedGame, setSavedGame] = useState<GameState | null>(null);
-  const [names, setNames] = useState<string[]>([]);
-  const lastSpoken = useRef<string>('');
+  useKeepAwake();
+  const [fontsLoaded, fontError] = useFonts({ Cinzel_700Bold, Cinzel_900Black, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  const [route, setRoute] = useState<Route>('home');
+  const [game, setGame] = useState<Game | null>(null);
+  const [saved, setSaved] = useState<Saved>({ names: [] });
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    loadGame().then((g) => {
-      if (g && g.phase.kind !== 'gameOver') setSavedGame(g);
-    });
-    loadNames().then(setNames);
+    (async () => {
+      try {
+        const [g, s] = await Promise.all([AsyncStorage.getItem(SAVE_KEY), AsyncStorage.getItem(SETUP_KEY)]);
+        if (g) setGame(JSON.parse(g));
+        if (s) setSaved(JSON.parse(s));
+      } catch {}
+      setLoaded(true);
+    })();
   }, []);
 
-  useEffect(() => {
-    if (!game) return;
-    saveGame(game);
-    const key = phaseKey(game);
-    if (key !== lastSpoken.current) {
-      lastSpoken.current = key;
-      const text = narration(game);
-      if (text) speak(text, game.settings.narration);
-    }
-  }, [game]);
-
-  const dispatch = useCallback((action: Action) => {
-    setGame((g) => (g ? reduce(g, action) : g));
-  }, []);
-
-  const startGame = (counts: RoleCounts, settings: Settings) => {
-    const g = createGame(names, counts, settings, randomSeed());
+  const updateGame = (g: Game | null) => {
     setGame(g);
-    setMenu('game');
+    if (g && g.phase !== 'end') AsyncStorage.setItem(SAVE_KEY, JSON.stringify(g)).catch(() => {});
+    else AsyncStorage.removeItem(SAVE_KEY).catch(() => {});
   };
 
-  const quitToMenu = () => {
-    stopSpeaking();
-    setSavedGame(game && game.phase.kind !== 'gameOver' ? game : null);
-    setGame(null);
-    setMenu('home');
+  const updateSaved = (s: Saved) => {
+    setSaved(s);
+    AsyncStorage.setItem(SETUP_KEY, JSON.stringify(s)).catch(() => {});
   };
 
-  const newGame = () => {
-    stopSpeaking();
-    saveGame(null);
-    setSavedGame(null);
-    setGame(null);
-    setMenu('players');
+  const start = (counts: RoleCounts, mode: GameMode, settings: Settings) => {
+    const names = saved.names;
+    updateSaved({ ...saved, counts, mode, settings });
+    updateGame(createGame(names, buildRoleList(counts, names.length), mode, settings));
+    setRoute('game');
   };
 
-  let screen;
-  if (menu === 'game' && game) {
-    switch (game.phase.kind) {
-      case 'reveal':
-        screen = <RevealScreen state={game} dispatch={dispatch} />;
-        break;
-      case 'vote':
-        screen = <VoteScreen state={game} dispatch={dispatch} />;
-        break;
-      case 'night':
-        screen = <NightScreen state={game} dispatch={dispatch} />;
-        break;
-      case 'morning':
-        screen = <AnnouncementScreen state={game} dispatch={dispatch} title={`Jutro, dan ${game.dayNumber}`} emoji="🌅" continueLabel="Počni raspravu" />;
-        break;
-      case 'discussion':
-        screen = <DiscussionScreen state={game} dispatch={dispatch} onQuit={quitToMenu} />;
-        break;
-      case 'voteResult':
-        screen = <AnnouncementScreen state={game} dispatch={dispatch} title="Rezultat glasanja" emoji="🗳️" continueLabel="Pada noć" />;
-        break;
-      case 'gameOver':
-        screen = <GameOverScreen state={game} onNewGame={newGame} />;
-        break;
-    }
-  } else if (menu === 'players') {
-    screen = (
-      <PlayersScreen
-        initialNames={names}
-        onBack={() => setMenu('home')}
-        onNext={(n) => {
-          setNames(n);
-          saveNames(n);
-          setMenu('roles');
-        }}
-      />
-    );
-  } else if (menu === 'roles') {
-    screen = <RolesScreen names={names} onBack={() => setMenu('players')} onStart={startGame} />;
-  } else if (menu === 'rules') {
-    screen = <RulesScreen onBack={() => setMenu('home')} />;
-  } else {
-    screen = (
-      <HomeScreen
-        canResume={savedGame !== null}
-        onNew={newGame}
-        onResume={() => {
-          setGame(savedGame);
-          setMenu('game');
-        }}
-        onRules={() => setMenu('rules')}
-      />
-    );
+  if (!loaded || (!fontsLoaded && !fontError)) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+
+  let screen: React.ReactNode;
+  switch (route) {
+    case 'home':
+      screen = (
+        <HomeScreen
+          canResume={!!game && game.phase !== 'end'}
+          onResume={() => setRoute('game')}
+          onNew={() => setRoute('players')}
+          onRules={() => setRoute('rules')}
+        />
+      );
+      break;
+    case 'rules':
+      screen = <RulesScreen onBack={() => setRoute('home')} />;
+      break;
+    case 'players':
+      screen = (
+        <PlayersScreen
+          initial={saved.names}
+          onBack={() => setRoute('home')}
+          onNext={(names) => { updateSaved({ ...saved, names }); setRoute('roles'); }}
+        />
+      );
+      break;
+    case 'roles':
+      screen = (
+        <RolesScreen
+          names={saved.names}
+          initial={saved.counts}
+          initialSettings={saved.settings ?? DEFAULT_SETTINGS}
+          onBack={() => setRoute('players')}
+          onStart={start}
+        />
+      );
+      break;
+    case 'game':
+      screen = game ? (
+        <GameView
+          g={game}
+          setG={updateGame}
+          onExit={() => { if (game.phase === 'end' || game.phase === 'narrator') updateGame(null); setRoute('home'); }}
+          onRematch={() => { updateGame(null); setRoute('roles'); }}
+        />
+      ) : null;
+      break;
   }
 
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      {screen}
+      <View style={{ flex: 1, backgroundColor: C.bg }}>{screen}</View>
     </SafeAreaProvider>
   );
 }
