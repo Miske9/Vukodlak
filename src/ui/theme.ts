@@ -12,6 +12,7 @@ export const C = {
   faint: '#6E7598',
   moon: '#F6D98E',
   moonDeep: '#E0AC4C',
+  gold: '#E8C170',
   day: '#FFF1D6',
   danger: '#F06A62',
   blood: '#FF9C8F',

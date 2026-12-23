@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ROLE_LIST, RoleId, ROLES, Team, TEAM_NAMES } from '../engine/roles';
-import { countTotal, MAX_PLAYERS, MIN_PLAYERS, RoleCounts, suggestRoles, validateSetup } from '../engine/setup';
+import { countTotal, MAX_PLAYERS, MIN_PLAYERS, randomWolfCount, RoleChoice, RoleCounts, suggestRoles, validateSetup } from '../engine/setup';
 import type { GameMode, Settings } from '../engine/types';
-import { Btn, Card, Chip, Divider, H1, H2, Kicker, Logo, P, RoleIcon, Row, Screen, tap } from '../ui/components';
+import { Btn, Card, Chip, Divider, H1, H2, Kicker, Logo, P, RoleIcon, RoleInfo, Row, Screen, tap } from '../ui/components';
+import { isMuted as isSoundMuted, onMuteChange, play, setMuted } from '../ui/sound';
 import { C, F, teamColor } from '../ui/theme';
 
 // ───────── Početni ekran ─────────
@@ -21,8 +22,19 @@ export function HomeScreen({ canResume, onNew, onResume, onRules }: { canResume:
         {canResume ? <Btn title="Nastavi igru" onPress={onResume} /> : null}
         <Btn title="Nova igra" kind={canResume ? 'ghost' : 'primary'} onPress={onNew} />
         <Btn title="Uloge i pravila" kind="ghost" onPress={onRules} />
+        <SoundToggle />
       </View>
     </Screen>
+  );
+}
+
+function SoundToggle() {
+  const [m, setM] = useState(isSoundMuted());
+  useEffect(() => onMuteChange(setM), []);
+  return (
+    <Text onPress={() => { setMuted(!m); if (m) play('select'); }} style={{ color: C.dim, textAlign: 'center', fontFamily: F.bold, fontSize: 14, paddingVertical: 4 }}>
+      {m ? '🔇 Zvuk je isključen' : '🔊 Zvuk je uključen'}
+    </Text>
   );
 }
 
@@ -86,16 +98,21 @@ export function PlayersScreen({ initial, onBack, onNext }: { initial: string[]; 
 const TEAMS: Team[] = ['village', 'wolves', 'solo'];
 
 export function RolesScreen({ names, initial, initialSettings, onBack, onStart }: {
-  names: string[]; initial?: RoleCounts; initialSettings: Settings;
-  onBack: () => void; onStart: (counts: RoleCounts, mode: GameMode, settings: Settings) => void;
+  names: string[]; initial: Partial<RoleChoice>; initialSettings: Settings;
+  onBack: () => void; onStart: (choice: RoleChoice, mode: GameMode, settings: Settings) => void;
 }) {
   const n = names.length;
-  const [counts, setCounts] = useState<RoleCounts>(() => (initial && countTotal(initial) <= n ? initial : suggestRoles(n)));
-  const [mode, setMode] = useState<GameMode>('narrator');
+  const [counts, setCounts] = useState<RoleCounts>(() => (initial.counts && countTotal(initial.counts) <= n ? initial.counts : suggestRoles(n)));
+  const [random, setRandom] = useState(initial.random ?? false);
+  const [pool, setPool] = useState<RoleId[]>(() => initial.pool ?? (Object.keys(suggestRoles(n)) as RoleId[]));
   const [settings, setSettings] = useState<Settings>(initialSettings);
   const [open, setOpen] = useState<RoleId | null>(null);
   const total = countTotal(counts);
-  const error = validateSetup(names, counts);
+  const error = validateSetup(names, random ? { werewolf: 1 } : counts);
+  const wolves = randomWolfCount(n);
+  const toggle = (r: RoleId) => setPool(pool.includes(r) ? pool.filter((x) => x !== r) : [...pool, r]);
+  const wolvesText = `${wolves} ${wolves === 1 ? 'vukodlak' : 'vukodlaka'}`;
+  const villagersText = `${wolves} ${wolves === 1 ? 'seljak' : 'seljaka'}`;
 
   const change = (r: RoleId, d: number) => {
     const cur = counts[r] ?? 0;
@@ -111,84 +128,99 @@ export function RolesScreen({ names, initial, initialSettings, onBack, onStart }
       footer={
         <>
           <P style={{ textAlign: 'center', color: error ? C.danger : C.dim }}>
-            {error ?? (total < n ? `Odabrano ${total}/${n}: ostatak (${n - total}) bit će Seljaci.` : `Odabrano ${total}/${n} uloga.`)}
+            {error ?? (random ? `🎲 ${wolvesText}, barem ${villagersText}, ostalo nasumično.` : total < n ? `Odabrano ${total}/${n}: ostatak (${n - total}) bit će Seljaci.` : `Odabrano ${total}/${n} uloga.`)}
           </P>
           <Row>
             <Btn title="Natrag" kind="ghost" onPress={onBack} style={{ flex: 1 }} />
-            <Btn title="🌙 Započni igru" disabled={!!error} onPress={() => onStart(counts, mode, settings)} style={{ flex: 2 }} />
+            <Btn title="🌙 Započni igru" disabled={!!error} onPress={() => onStart({ random, counts, pool }, 'narrator', settings)} style={{ flex: 2 }} />
           </Row>
         </>
       }
     >
       <Kicker>Korak 2 od 2 · {n} igrača</Kicker>
-      <H1>Uloge i način igre</H1>
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Chip label="✨ Predloži raspored" onPress={() => setCounts(suggestRoles(n))} />
-        <Chip label="🧹 Očisti" onPress={() => setCounts({})} />
-      </Row>
+      <H1>Uloge</H1>
 
       <Card>
-        <H2 style={{ marginTop: 0 }}>Način igre</H2>
+        <H2 style={{ marginTop: 0 }}>Odabir uloga</H2>
         <Row style={{ flexWrap: 'wrap' }}>
-          <Chip active={mode === 'narrator'} label="📱 Mobitel je narator" onPress={() => setMode('narrator')} />
-          <Chip active={mode === 'rolesOnly'} label="🎭 Samo uloge" onPress={() => setMode('rolesOnly')} />
+          <Chip active={!random} label="🔢 Točan broj" onPress={() => setRandom(false)} />
+          <Chip active={random} label="🎲 Nasumično" onPress={() => setRandom(true)} />
         </Row>
-        <P dim>
-          {mode === 'narrator'
-            ? 'Mobitel ide u krug: u prvoj noći svatko otkrije ulogu i odmah odigra potez. Rasprava je uživo, a glasanje tajno.'
-            : 'Mobitel služi samo za podjelu uloga. Igru vodi živi narator koji ne igra.'}
-        </P>
-        {mode === 'narrator' ? (
-          <>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <P style={{ flex: 1 }}>Otkrij ulogu mrtvih</P>
-              <Switch value={settings.revealOnDeath} onValueChange={(v) => setSettings({ ...settings, revealOnDeath: v })} trackColor={{ true: C.moonDeep, false: C.line }} />
-            </Row>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <P style={{ flex: 1 }}>Rasprava: {settings.discussionSec ? `${Math.round(settings.discussionSec / 60)} min` : 'bez sata'}</P>
-              <Btn small kind="ghost" title="−" onPress={() => setSettings({ ...settings, discussionSec: Math.max(0, settings.discussionSec - 60) })} />
-              <Btn small kind="ghost" title="+" onPress={() => setSettings({ ...settings, discussionSec: Math.min(900, settings.discussionSec + 60) })} />
-            </Row>
-          </>
+        {!random ? (
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Chip label="✨ Predloži raspored" onPress={() => setCounts(suggestRoles(n))} />
+          </Row>
         ) : null}
+        <Row style={{ justifyContent: 'space-between' }}>
+          <P style={{ flex: 1 }}>Otkrij ulogu mrtvih</P>
+          <Switch value={settings.revealOnDeath} onValueChange={(v) => setSettings({ ...settings, revealOnDeath: v })} trackColor={{ true: C.moonDeep, false: C.line }} />
+        </Row>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <P style={{ flex: 1 }}>Rasprava: {settings.discussionSec ? `${Math.round(settings.discussionSec / 60)} min` : 'bez sata'}</P>
+          <Btn small kind="ghost" title="−" onPress={() => setSettings({ ...settings, discussionSec: Math.max(0, settings.discussionSec - 60) })} />
+          <Btn small kind="ghost" title="+" onPress={() => setSettings({ ...settings, discussionSec: Math.min(900, settings.discussionSec + 60) })} />
+        </Row>
       </Card>
 
       {byTeam.map(({ t, roles }) => (
         <View key={t} style={{ gap: 8 }}>
           <Divider label={TEAM_NAMES[t].toUpperCase()} color={teamColor(t)} />
-          {roles.map((r) => {
-            const c = counts[r.id] ?? 0;
-            return (
-              <Pressable key={r.id} onPress={() => { tap(); setOpen(open === r.id ? null : r.id); }} style={[st.roleRow, c > 0 && { borderColor: teamColor(t), backgroundColor: teamColor(t) + '1F' }]}>
-                <Row>
-                  <RoleIcon id={r.id} size={46} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={st.roleName}>{r.name}</Text>
-                    <Text style={st.roleShort} numberOfLines={open === r.id ? undefined : 1}>{open === r.id ? r.description : r.short}</Text>
-                  </View>
-                  <Pressable hitSlop={8} onPress={() => { tap(); change(r.id, -1); }} style={st.cnt}><Text style={st.cntT}>−</Text></Pressable>
-                  <Text style={[st.count, c > 0 && { color: C.moon }]}>{c}</Text>
-                  <Pressable hitSlop={8} onPress={() => { tap(); change(r.id, 1); }} style={st.cnt}><Text style={st.cntT}>+</Text></Pressable>
-                </Row>
-              </Pressable>
-            );
-          })}
+          <View style={st.grid}>
+            {roles.map((r) => {
+              const locked = random && r.id === 'villager';
+              const marked = locked || pool.includes(r.id);
+              const c = random ? (marked ? 1 : 0) : counts[r.id] ?? 0;
+              const col = teamColor(t);
+              return (
+                <Pressable key={r.id} onPress={() => { tap(); setOpen(r.id); }}
+                  style={[st.roleCard, c > 0 && { borderColor: col, backgroundColor: col + '1F' }]}>
+                  <RoleIcon id={r.id} size={48} />
+                  <Text style={st.roleName} numberOfLines={2}>{r.name}</Text>
+                  {random ? (
+                    <Pressable
+                      hitSlop={10}
+                      disabled={locked}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={r.name}
+                      accessibilityState={{ checked: marked, disabled: locked }}
+                      onPress={() => { tap(); toggle(r.id); }}
+                      style={[st.cnt, marked && { backgroundColor: col, borderColor: col }]}
+                    >
+                      <Text style={[st.cntT, { color: '#0B0F24' }]}>{locked ? '🔒' : marked ? '✓' : ''}</Text>
+                    </Pressable>
+                  ) : (
+                    <View style={st.counter}>
+                      <Pressable hitSlop={6} accessibilityLabel={`Manje: ${r.name}`} onPress={() => { tap(); change(r.id, -1); }} style={st.cnt}><Text style={st.cntT}>−</Text></Pressable>
+                      <Text style={[st.count, c > 0 && { color: C.moon }]}>{c}</Text>
+                      <Pressable hitSlop={6} accessibilityLabel={`Više: ${r.name}`} onPress={() => { tap(); change(r.id, 1); }} style={st.cnt}><Text style={st.cntT}>+</Text></Pressable>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ))}
+      <RoleInfo id={open} onClose={() => setOpen(null)} />
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  num: { color: C.moon, width: 22, textAlign: 'right', fontFamily: F.black },
-  input: { flex: 1, backgroundColor: C.glass, color: C.text, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 13, fontSize: 17, borderWidth: 1, borderColor: C.glassLine, fontFamily: F.bold },
+  num: { color: C.moon, width: 22, textAlign: 'right', fontFamily: F.display, fontSize: 16 },
+  input: { flex: 1, backgroundColor: 'rgba(12,15,46,0.88)', color: C.text, borderRadius: 99, paddingHorizontal: 18, paddingVertical: 13, fontSize: 17, borderWidth: 1, borderColor: 'rgba(232,193,112,0.35)', fontFamily: F.bold },
   icon: { width: 32, height: 42, alignItems: 'center', justifyContent: 'center' },
   iconT: { color: C.dim, fontSize: 18, fontFamily: F.black },
-  roleRow: { backgroundColor: C.glass, borderRadius: 18, padding: 10, borderWidth: 1, borderColor: C.glassLine },
-  roleName: { color: C.text, fontSize: 16, fontFamily: F.black },
+  // Uloge kao kartice, 3 u redu
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  roleCard: { width: '31.5%', flexGrow: 0, backgroundColor: 'rgba(12,15,46,0.88)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 4, borderWidth: 1, borderColor: 'rgba(232,193,112,0.25)', alignItems: 'center', gap: 7 },
+  roleName: { color: C.text, fontSize: 13, fontFamily: F.black, textAlign: 'center', minHeight: 34, lineHeight: 17 },
+  roleNameBig: { color: C.text, fontSize: 16, fontFamily: F.black },
   roleShort: { color: C.dim, fontSize: 13, marginTop: 2, fontFamily: F.semi, lineHeight: 18 },
-  cnt: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: C.glassLine, alignItems: 'center', justifyContent: 'center' },
+  detail: { backgroundColor: C.glass, borderRadius: 16, padding: 12, borderWidth: 1 },
+  counter: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  cnt: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: C.glassLine, alignItems: 'center', justifyContent: 'center' },
   cntT: { color: C.text, fontSize: 20, fontFamily: F.black, lineHeight: 22 },
-  count: { color: C.faint, fontSize: 19, fontFamily: F.black, width: 24, textAlign: 'center' },
+  count: { color: C.faint, fontSize: 17, fontFamily: F.black, width: 22, textAlign: 'center' },
 });

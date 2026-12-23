@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { castVote, createGame, DEFAULT_SETTINGS, nextRevealTurn, P, startNight, startVote, submitNight } from '../game';
+import { nightSteps } from '../actions';
+import { castVote, createGame, DEFAULT_SETTINGS, markFor, nextRevealTurn, P, startNight, startVote, submitNight } from '../game';
 import type { RoleId } from '../roles';
 import type { Game, NightAction } from '../types';
 
@@ -115,8 +116,10 @@ describe('pravila', () => {
     g = night(g, {});
     g = vote(g, 2);
     expect(P(g, 2).alive).toBe(false);
-    expect(g.announce.some((a) => a.includes('→'))).toBe(false);
-    expect(g.announce.some((a) => a.includes('P2') && a.includes('linčovan'))).toBe(true);
+    expect(g.announce.some((a) => a.includes('→') || a.startsWith('🗳️') || /glas(a|ova)?\b.*\d|\d.*glas/.test(a))).toBe(false);
+    expect(g.announce.some((a) => a.startsWith('💀') && a.includes('P2'))).toBe(true);
+    // Ne piše se kako je tko umro.
+    expect([...g.announce, ...g.log].some((a) => /linčovan|rastrgali|ubio|otrovan/.test(a))).toBe(false);
   });
 
   it('vještičji eliksir štiti cijelo selo, ali samo jednom', () => {
@@ -125,6 +128,22 @@ describe('pravila', () => {
     expect(P(g, 2).alive).toBe(true);
     g = night(g, { 0: [{ t: 'wolfVote', target: 3 }], 1: [{ t: 'witchElixir' }] });
     expect(P(g, 3).alive).toBe(false);
+  });
+
+  it('vještica ima oba napitka od prve noći, iskorišteni nestaje', () => {
+    let g = game(['werewolf', 'witch', 'villager', 'villager', 'villager', 'villager']);
+    const keys = () => nightSteps(g, 1).flatMap((s) => s.modes.map((m) => m.key));
+    expect(keys()).toEqual(['wp', 'wk']);
+    g = night(g, { 1: [{ t: 'witchPoison', target: 3 }] });
+    g = startNight(g);
+    expect(keys()).toEqual(['wp']);
+  });
+
+  it('vukodlaci vide oznaku uz svoj čopor', () => {
+    const g = game(['werewolf', 'werewolf', 'villager', 'villager', 'villager']);
+    expect(markFor(g, 0, P(g, 1))).toBe('🐺');
+    expect(markFor(g, 0, P(g, 2))).toBeUndefined();
+    expect(markFor(g, 2, P(g, 0))).toBeUndefined();
   });
 
   it('otrov ne može spasiti ni doktor', () => {
@@ -140,6 +159,21 @@ describe('pravila', () => {
     g = night(g, {});
     g = vote(g, 0);
     expect(g.winner?.key).toBe('village');
+  });
+
+  it('vukodlaci odmah pobjeđuju kad selo više ne može pobijediti', () => {
+    // 1 vukodlak i 1 seljak: izjednačeno
+    let g = game(['werewolf', 'villager', 'villager']);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 1 }] });
+    expect(g.winner?.key).toBe('wolves');
+    // vukodlak i Luda bez ijednog seljaka: selo ne može pobijediti
+    g = game(['werewolf', 'fool', 'fool', 'villager']);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 3 }] });
+    expect(g.winner?.key).toBe('wolves');
+    // jednako vukodlaka i ostalih iako je živ Serijski ubojica
+    g = game(['werewolf', 'werewolf', 'serialKiller', 'villager', 'villager']);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 3 }], 1: [{ t: 'wolfVote', target: 3 }] });
+    expect(g.winner?.key).toBe('wolves');
   });
 
   it('vukodlaci pobjeđuju kad izjednače broj', () => {

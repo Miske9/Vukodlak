@@ -1,7 +1,7 @@
 # Vukodlak 🐺🌕
 
 Društvena igra Vukodlak za **jedan mobitel koji ide u krug**, napravljena u Expo (React Native) i pokreće se u aplikaciji **Expo Go**. Radi bez interneta.
-Pravila i uloge prate projektni pravilnik (PDF): tijek igre noć → dan → glasanje, timovi, uvjeti pobjede i svih 46 uloga.
+Pravila i uloge prate projektni pravilnik (PDF): tijek igre noć → dan → glasanje, timovi, uvjeti pobjede i 41 uloga (bez Vidovnjaka aure, Detektiva, Tjelohranitelja, Topnika i Osvetnika iz sjene).
 
 ## Pokretanje
 
@@ -15,10 +15,15 @@ npx expo start
 Skeniraj QR kod (Android: u Expo Go; iPhone: kamerom). Mobitel i računalo moraju biti na istoj Wi-Fi mreži.
 Ako mreža ne dopušta vezu, pokreni `npx expo start --tunnel`.
 
-## Načini igre
+## Kako se igra
 
-- **Mobitel je narator**: mobitel ide u krug, svatko tajno vidi ulogu, noću koristi sposobnost i tajno glasa. Rasprava je uživo.
-- **Samo uloge**: mobitel samo podijeli uloge, a igru vodi živi narator (dobiva skriveni popis uloga).
+Mobitel je narator: ide u krug, svatko tajno vidi ulogu, noću koristi sposobnost i tajno glasa. Rasprava je uživo. Zvukovi se uključuju i isključuju na početnom ekranu.
+
+## Odabir uloga
+
+- **Točan broj**: sam odrediš koliko će biti koje uloge.
+- **Nasumično**: označiš uloge koje mogu biti u igri, a igra ih sama podijeli. Neke se ne moraju pojaviti, a seoske se mogu ponoviti (osim Kupida, Mrzovoljne bake, Nestašnog dječaka, Predsjednika i Snagatora; samostalne i posebni vukovi također su najviše jednom).
+  - Vukodlaka je 1 do 6 igrača, 2 za 7–11, 3 za 12–15, a 4 za 16 i više. Običnih seljaka je barem koliko i vukodlaka.
 
 ## Tijek igre
 
@@ -26,7 +31,7 @@ Ako mreža ne dopušta vezu, pokreni `npx expo start --tunnel`.
 2. **Prva noć je ujedno podjela uloga**: svatko okrene kartu svoje uloge (vukodlaci vide čopor, sestre/braća jedni druge) i odmah odigra noćni potez. Predsjednik se objavljuje ujutro.
 3. **Svaka iduća noć**: mobitel ide u krug. Tko ima noćnu sposobnost, koristi je; ostali označe sumnjivca (bez učinka) da se po trajanju poteza ništa ne oda. Vukodlaci vide glasove čopora.
 4. **Jutro**: objava stradalih (uloga se otkriva ako je uključeno).
-5. **Dan**: rasprava s odbrojavanjem, zatim tajni dnevni krug za dnevne sposobnosti (Topnik, Svećenik, Gradonačelnik, Pacifist, Osvetnik iz sjene, Vuk noćne more, Vuk sjene) ako ih netko ima.
+5. **Dan**: rasprava s odbrojavanjem, zatim tajni dnevni krug za dnevne sposobnosti (Svećenik, Gradonačelnik, Pacifist, Vuk noćne more, Vuk sjene) ako ih netko ima.
 6. **Glasanje**: tajno, redom. Nakon glasanja vidi se samo broj glasova po igraču i tko je izbačen, nikad tko je za koga glasao. Izjednačeno ili više suzdržanih znači da nitko ne ide.
 7. Igra završava kad pobijedi selo, vukodlaci, sekta, ljubavni par ili samostalna uloga. Na kraju se otkrivaju sve uloge i tijek igre.
 

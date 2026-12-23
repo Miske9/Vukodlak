@@ -3,9 +3,9 @@ import {
   afterDiscussion, alivePlayers, canWolfVote, castVote, createGame, DEFAULT_SETTINGS, hasDayAction,
   isAsleep, isWerewolf, isWolfTeam, nextRevealTurn, P, startDiscussion, startNight, submitDay, submitNight,
 } from '../game';
-import { ROLE_LIST, RoleId } from '../roles';
+import { ROLE_LIST, RoleId, ROLES } from '../roles';
 import { daySteps, nightSteps, Step } from '../actions';
-import { buildRoleList, suggestRoles } from '../setup';
+import { buildRoleList, fairDeal, randomRoleList, recordDeal, RoleHistory, suggestRoles } from '../setup';
 import type { DayAction, Game, NightAction } from '../types';
 
 function mulberry(seed: number) {
@@ -23,6 +23,7 @@ function runSteps<A>(g: Game, steps: Step<A>[], r: () => number): A[] {
   const out: A[] = [];
   for (const st of steps) {
     if (st.optional && r() < 0.2) continue;
+    if (!st.modes.length) continue;
     const m = pick(st.modes, r);
     const pool = g.players.filter((p) => (m.filter ? m.filter(p) : true)).map((p) => p.id).sort(() => r() - 0.5);
     if (pool.length < m.pick) continue;
@@ -89,6 +90,77 @@ describe('nasumične simulacije', () => {
       expect(list.length).toBe(n);
       expect(list.some((x) => x.includes('olf'))).toBe(true);
     }
+  });
+});
+
+describe('nasumične uloge', () => {
+  const all = ROLE_LIST.map((x) => x.id);
+  const wolvesIn = (l: RoleId[]) => l.filter((x) => ROLES[x].team === 'wolves').length;
+  const villagersIn = (l: RoleId[]) => l.filter((x) => x === 'villager').length;
+
+  it('broj vukodlaka ovisi o broju igrača, a seljaka je barem toliko', () => {
+    const expected = (n: number) => (n <= 6 ? 1 : n <= 11 ? 2 : n <= 15 ? 3 : 4);
+    for (let n = 4; n <= 30; n++) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const r = mulberry(seed * 31 + n);
+        const pool = all.filter(() => r() < 0.4);
+        const l = randomRoleList(pool, n, r);
+        expect(l.length).toBe(n);
+        expect(wolvesIn(l)).toBe(expected(n));
+        expect(villagersIn(l)).toBeGreaterThanOrEqual(expected(n));
+        expect(l.some((x) => ROLES[x].werewolf)).toBe(true);
+        for (const x of l) if (x !== 'villager' && x !== 'werewolf') expect(pool).toContain(x);
+      }
+    }
+  });
+
+  it('označena uloga se može ponoviti ili izostati', () => {
+    const r = mulberry(5);
+    const pool: RoleId[] = ['doctor', 'seer', 'witch', 'mayor', 'werewolf', 'villager'];
+    const lists = Array.from({ length: 500 }, () => randomRoleList(pool, 6, r));
+    const doctors = lists.map((l) => l.filter((x) => x === 'doctor').length);
+    expect(doctors).toContain(0);
+    expect(doctors).toContain(3);
+  });
+
+  it('bez označenih uloga ostaju obični vukodlaci i seljaci', () => {
+    expect(randomRoleList([], 7).sort()).toEqual([...Array(5).fill('villager'), 'werewolf', 'werewolf']);
+    expect(randomRoleList(['sorcerer'], 7)).toContain('werewolf');
+  });
+
+  it('igre s ponovljenim ulogama rade bez greške', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = mulberry(seed);
+      const pool = all.filter(() => r() < 0.25);
+      const g = playGame(randomRoleList(pool, 4 + Math.floor(r() * 20), r), seed);
+      for (const p of g.players) expect(p.role).toBeDefined();
+    }
+  });
+});
+
+describe('pravedna podjela', () => {
+  it('kroz više igara nitko nije stalno vukodlak ili stalno seljak', () => {
+    const names = Array.from({ length: 8 }, (_, i) => `Igrač ${i}`);
+    const roles: RoleId[] = ['werewolf', 'werewolf', 'seer', 'doctor', 'witch', 'villager', 'villager', 'villager'];
+    const r = mulberry(11);
+    let h: RoleHistory = {};
+    for (let game = 0; game < 8; game++) {
+      const dealt = fairDeal(names, roles, h, r);
+      expect([...dealt].sort()).toEqual([...roles].sort());
+      h = recordDeal(h, names, dealt);
+    }
+    // 8 igara × 2 vukodlaka = 16 vukodlaka na 8 igrača: svatko točno dvaput
+    for (const n of names) expect(h[n].werewolf ?? 0).toBe(2);
+    for (const n of names) expect(h[n].villager ?? 0).toBeLessThanOrEqual(4);
+    for (const n of names) for (const k of ['seer', 'doctor', 'witch'] as RoleId[]) expect(h[n][k] ?? 0).toBeLessThanOrEqual(2);
+  });
+
+  it('bez povijesti je podjela nasumična', () => {
+    const names = ['A', 'B', 'C', 'D'];
+    const roles: RoleId[] = ['werewolf', 'seer', 'villager', 'villager'];
+    const r = mulberry(3);
+    const firsts = new Set(Array.from({ length: 50 }, () => fairDeal(names, roles, {}, r)[0]));
+    expect(firsts.size).toBe(3);
   });
 });
 

@@ -15,7 +15,7 @@ export function RulesScreen({ onBack }: { onBack: () => void }) {
         <Bullet><Text style={{ fontFamily: F.black }}>Prva noć:</Text> mobitel ide u krug, svatko okrene kartu svoje uloge i odmah odigra noćni potez.</Bullet>
         <Bullet><Text style={{ fontFamily: F.black }}>Svaka noć:</Text> mobitel ide u krug. Tko ima noćnu sposobnost, koristi je; ostali označe sumnjivca da se po trajanju poteza ništa ne oda. Vukodlaci zajedno biraju žrtvu.</Bullet>
         <Bullet><Text style={{ fontFamily: F.black }}>Jutro:</Text> mobitel objavljuje tko je stradao.</Bullet>
-        <Bullet><Text style={{ fontFamily: F.black }}>Dan:</Text> rasprava uživo. Smije se lagati! Uloge s dnevnim sposobnostima (Topnik, Svećenik, Gradonačelnik...) koriste ih u tajnom dnevnom krugu.</Bullet>
+        <Bullet><Text style={{ fontFamily: F.black }}>Dan:</Text> rasprava uživo. Smije se lagati! Uloge s dnevnim sposobnostima (Svećenik, Gradonačelnik...) koriste ih u tajnom dnevnom krugu.</Bullet>
         <Bullet><Text style={{ fontFamily: F.black }}>Glasanje:</Text> svaki živi igrač tajno glasa. Objavljuje se samo broj glasova i tko je izbačen, ne i tko je za koga glasao. Kod izjednačenja nitko ne ide.</Bullet>
         <Bullet>Mrtvi šute i ne glasaju.</Bullet>
       </Card>

@@ -15,6 +15,10 @@ export interface Mode<A> {
   /** Nakon potvrde prikaži rezultat (Vidovnjak i sl.). */
   info?: boolean;
   hint?: string;
+  /** Smrtonosna akcija: sučelje je ističe crvenom. */
+  danger?: boolean;
+  /** Broj uz igrača (npr. koliko glasova čopora ima). */
+  badge?: (p: Player) => number | undefined;
 }
 
 export interface Step<A> {
@@ -23,6 +27,8 @@ export interface Step<A> {
   modes: Mode<A>[];
   /** Dodaje gumb "Preskoči". */
   optional?: boolean;
+  /** Načini su gumbi u jednom redu (vještica); kad ostane jedan, Preskoči je u istom redu. */
+  buttons?: boolean;
 }
 
 const aliveF = (p: Player) => p.alive;
@@ -36,11 +42,15 @@ function suspectStep(text: string): Step<NightAction> {
   };
 }
 
-/** Trenutni glasovi čopora ove noći. */
-export function packVotes(g: Game): string[] {
-  return g.nightActs
-    .filter((x) => x.a.t === 'wolfVote')
-    .map((x) => `${P(g, x.actor).name} → ${P(g, (x.a as { target: number }).target).name}${P(g, x.actor).role === 'alphaWolf' ? ' (×2)' : ''}`);
+/** Koliko glasova čopora ove noći ima koji igrač (Alfa vukodlak broji se dvostruko). */
+export function packTally(g: Game): Map<number, number> {
+  const tally = new Map<number, number>();
+  for (const x of g.nightActs) {
+    if (x.a.t !== 'wolfVote') continue;
+    const w = P(g, x.actor).role === 'alphaWolf' ? 2 : 1;
+    tally.set(x.a.target, (tally.get(x.a.target) ?? 0) + w);
+  }
+  return tally;
 }
 
 export function nightSteps(g: Game, id: number): Step<NightAction>[] {
@@ -49,28 +59,28 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
   const notMe = (p: Player) => p.alive && p.id !== id;
 
   if (isAsleep(g, id)) {
-    return [suspectStep('Vuk noćne more te uspavao: ove noći ne možeš koristiti svoju sposobnost.')];
+    return [suspectStep('Uspavan si: ove noći nemaš sposobnost.')];
   }
 
   const steps: Step<NightAction>[] = [];
+  const tally = packTally(g);
   const victimStep: Step<NightAction> = {
-    title: 'Odaberi žrtvu čopora',
-    text: 'Vukodlaci zajedno biraju žrtvu. Pobjeđuje većina glasova; kod izjednačenja vrijedi prvi izglasani.',
-    modes: [{ key: 'wolf', label: 'Napadni', pick: 1, filter: (p) => p.alive && !isWolfTeam(p), build: (t) => [{ t: 'wolfVote', target: t[0] }] }],
+    title: 'Koga čopor ubija?',
+    text: 'Broj pokazuje glasove čopora.',
+    modes: [{ key: 'wolf', label: '🐺 Ubij', pick: 1, danger: true, filter: (p) => p.alive && !isWolfTeam(p), badge: (p) => tally.get(p.id), build: (t) => [{ t: 'wolfVote', target: t[0] }] }],
   };
 
   const resignMode: Mode<NightAction> = {
-    key: 'resign', label: 'Odreci se i glasaj', pick: 1, filter: (p) => p.alive && !isWolfTeam(p),
+    key: 'resign', label: '🐺 Odreci se i ubij', pick: 1, danger: true, filter: (p) => p.alive && !isWolfTeam(p), badge: (p) => tally.get(p.id),
     hint: 'Odaberi žrtvu za koju glasaš.',
     build: (t) => [{ t: 'resign' }, { t: 'wolfVote', target: t[0] }],
   };
 
   switch (me.role) {
     case 'seer':
-    case 'auraSeer':
     case 'sorcerer':
       steps.push({
-        title: me.role === 'auraSeer' ? 'Čija aura te zanima?' : 'Čiju ulogu želiš saznati?',
+        title: 'Čiju ulogu želiš saznati?',
         modes: [{ key: 'see', label: 'Provjeri', pick: 1, filter: notMe, info: true, build: (t) => [{ t: 'see', target: t[0] }] }],
       });
       break;
@@ -79,7 +89,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       else {
         steps.push({
           title: 'Vuk vidovnjak',
-          text: 'Provjeri nečiju ulogu za čopor ili se odrekni vidovitosti i od sada glasaj za žrtvu.',
+          text: 'Provjeri ulogu ili se odrekni vidovitosti i glasaj.',
           modes: [
             { key: 'see', label: 'Provjeri ulogu', pick: 1, filter: (p) => notMe(p) && !isWolfTeam(p), info: true, build: (t) => [{ t: 'see', target: t[0] }] },
             ...(canWolfVote(g, me) ? [] : [resignMode]),
@@ -87,12 +97,6 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
         });
         if (canWolfVote(g, me)) steps.push(victimStep);
       }
-      break;
-    case 'detective':
-      steps.push({
-        title: 'Usporedi dvoje igrača',
-        modes: [{ key: 'detect', label: 'Usporedi', pick: 2, filter: notMe, info: true, build: (t) => [{ t: 'detect', a: t[0], b: t[1] }] }],
-      });
       break;
     case 'doctor':
       steps.push({
@@ -104,14 +108,6 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
         }],
       });
       break;
-    case 'bodyguard':
-      steps.push({
-        title: 'Koga čuvaš ove noći?',
-        text: 'Sebe čuvaš uvijek. Ako napadnu štićenika, napad primaš ti.',
-        modes: [{ key: 'protect', label: 'Čuvaj', pick: 1, filter: notMe, build: (t) => [{ t: 'protect', target: t[0] }] }],
-        optional: true,
-      });
-      break;
     case 'toughGuy':
       steps.push({
         title: 'Koga štitiš ove noći?',
@@ -121,9 +117,10 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       break;
     case 'witch': {
       const modes: Mode<NightAction>[] = [];
-      if (!me.st.protectPotion) modes.push({ key: 'wp', label: '✨ Eliksir za cijelo selo', pick: 0, hint: 'Ove noći nitko u selu ne može biti ubijen. Eliksir imaš samo jednom.', build: () => [{ t: 'witchElixir' }] });
-      if (!me.st.poisonPotion && day > 1) modes.push({ key: 'wk', label: '☠️ Otrov', pick: 1, filter: notMe, hint: 'Odaberi jednog igrača. Otrov imaš samo jednom i od njega nitko ne može spasiti.', build: (t) => [{ t: 'witchPoison', target: t[0] }] });
-      if (modes.length) steps.push({ title: 'Vještičji napici', text: day === 1 && !me.st.poisonPotion ? 'Otrov ne smiješ koristiti prve noći. Ako ne želiš ništa, preskoči.' : 'Možeš iskoristiti jedan napitak ili preskočiti.', modes, optional: true });
+      // Oba napitka su dostupna od prve noći; iskorišteni napitak se više ne prikazuje.
+      if (!me.st.protectPotion) modes.push({ key: 'wp', label: '✨ Eliksir', pick: 0, hint: 'Štiti cijelo selo ove noći.', build: () => [{ t: 'witchElixir' }] });
+      if (!me.st.poisonPotion) modes.push({ key: 'wk', label: '☠️ Otrov', pick: 1, danger: true, filter: notMe, hint: 'Nitko ga ne može spasiti.', build: (t) => [{ t: 'witchPoison', target: t[0] }] });
+      steps.push({ title: 'Vještičji napici', modes, optional: true, buttons: true });
       break;
     }
     case 'avenger':
@@ -131,7 +128,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       if (me.role === 'juniorWolf' && canWolfVote(g, me)) steps.push(victimStep);
       steps.push({
         title: 'Koga vodiš sa sobom u smrt?',
-        text: me.st.avenge !== undefined && P(g, me.st.avenge).alive ? `Trenutno: ${P(g, me.st.avenge).name}. Možeš promijeniti ili preskočiti.` : undefined,
+        text: me.st.avenge !== undefined && P(g, me.st.avenge).alive ? `Trenutno: ${P(g, me.st.avenge).name}.` : undefined,
         modes: [{ key: 'avenge', label: 'Odaberi', pick: 1, filter: (p) => notMe(p) && !(me.role === 'juniorWolf' && isWolfTeam(p)), build: (t) => [{ t: 'avenge', target: t[0] }] }],
         optional: true,
       });
@@ -141,7 +138,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       const modes: Mode<NightAction>[] = [];
       const mark = me.st.mark;
       if (mark !== undefined && P(g, mark).alive && (me.st.markNight ?? day) < day) {
-        modes.push({ key: 'shoot', label: `Pucaj u: ${P(g, mark).name}`, pick: 0, build: () => [{ t: 'shoot' }] });
+        modes.push({ key: 'shoot', label: `🏹 Pucaj u: ${P(g, mark).name}`, pick: 0, danger: true, build: () => [{ t: 'shoot' }] });
       }
       modes.push({ key: 'mark', label: mark !== undefined ? 'Promijeni metu' : 'Označi metu', pick: 1, filter: notMe, build: (t) => [{ t: 'mark', target: t[0] }] });
       steps.push({ title: 'Strijelac', text: 'Ako pogodiš nekoga iz sela, umireš ti.', modes, optional: true });
@@ -150,7 +147,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
     case 'beastHunter':
       steps.push({
         title: 'Gdje postavljaš zamku?',
-        text: 'Zamka postaje aktivna od sljedeće noći. Ako je premjestiš, opet treba čekati noć.',
+        text: 'Aktivna je od sljedeće noći.',
         modes: [{ key: 'trap', label: 'Postavi zamku', pick: 1, filter: aliveF, build: (t) => [{ t: 'trap', target: t[0] }] }],
         optional: true,
       });
@@ -176,7 +173,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       if (!me.st.used && dead.length) {
         steps.push({
           title: 'Vrati nekoga u život',
-          text: 'Jednom u igri možeš vratiti mrtvog igrača iz sela.',
+          text: 'Samo jednom u igri.',
           modes: [{ key: 'revive', label: 'Oživi', pick: 1, filter: (p) => !p.alive && role(p.role).team === 'village' && !p.sect, build: (t) => [{ t: 'revive', target: t[0] }] }],
           optional: true,
         });
@@ -196,7 +193,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       if (!me.st.used) {
         steps.push({
           title: 'Zamijeni uloge',
-          text: 'Jednom u igri: odabrani igrači mijenjaju uloge od sljedeće noći.',
+          text: 'Samo jednom. Vrijedi od sljedeće noći.',
           modes: [{ key: 'swap', label: 'Zamijeni', pick: 2, filter: aliveF, build: (t) => [{ t: 'swap', a: t[0], b: t[1] }] }],
           optional: true,
         });
@@ -205,14 +202,14 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
     case 'sectHunter':
       steps.push({
         title: 'Koga loviš?',
-        modes: [{ key: 'hunt', label: 'Provjeri i ubij ako je sekta', pick: 1, filter: notMe, build: (t) => [{ t: 'sectHunt', target: t[0] }] }],
+        modes: [{ key: 'hunt', label: 'Lovi', pick: 1, danger: true, filter: notMe, build: (t) => [{ t: 'sectHunt', target: t[0] }] }],
         optional: true,
       });
       break;
     case 'serialKiller':
       steps.push({
         title: 'Koga ubijaš ove noći?',
-        modes: [{ key: 'kill', label: 'Ubij', pick: 1, filter: notMe, build: (t) => [{ t: 'kill', target: t[0] }] }],
+        modes: [{ key: 'kill', label: '🔪 Ubij', pick: 1, danger: true, filter: notMe, build: (t) => [{ t: 'kill', target: t[0] }] }],
         optional: true,
       });
       break;
@@ -220,7 +217,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       const modes: Mode<NightAction>[] = [
         { key: 'douse', label: 'Polij dvoje', pick: 2, filter: (p) => notMe(p) && !p.doused, build: (t) => [{ t: 'douse', a: t[0], b: t[1] }] },
       ];
-      if (g.players.some((p) => p.alive && p.doused)) modes.push({ key: 'ignite', label: '🔥 Zapali sve polivene', pick: 0, build: () => [{ t: 'ignite' }] });
+      if (g.players.some((p) => p.alive && p.doused)) modes.push({ key: 'ignite', label: '🔥 Zapali', pick: 0, danger: true, build: () => [{ t: 'ignite' }] });
       steps.push({ title: 'Piroman', modes, optional: true });
       break;
     }
@@ -236,7 +233,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
       if (isWerewolf(me) && canWolfVote(g, me)) steps.push(victimStep);
   }
 
-  if (!steps.length) steps.push(suspectStep('Nemaš noćnu sposobnost. Označi koga sumnjaš (nema učinka) kako nitko ne bi po trajanju poteza pogodio tvoju ulogu.'));
+  if (!steps.length) steps.push(suspectStep('Nemaš noćnu sposobnost. Odabir nema učinka.'));
   return steps;
 }
 
@@ -246,9 +243,6 @@ export function daySteps(g: Game, id: number): Step<DayAction>[] {
   if (!hasDayAction(g, me)) return [];
   const s = me.st;
   switch (me.role) {
-    case 'gunner':
-      return [{ title: `Topnik: ${s.bullets} metka`, text: 'Pucanj je javan i otkriva tvoju ulogu.', optional: true,
-        modes: [{ key: 'gun', label: 'Pucaj', pick: 1, filter: notMe, build: (t) => [{ t: 'gun', target: t[0] }] }] }];
     case 'priest':
       return [{ title: 'Sveta voda', text: 'Ako je vukodlak, umire. Ako nije, umireš ti.', optional: true,
         modes: [{ key: 'water', label: 'Poprskaj', pick: 1, filter: notMe, build: (t) => [{ t: 'water', target: t[0] }] }] }];
@@ -258,17 +252,11 @@ export function daySteps(g: Game, id: number): Step<DayAction>[] {
     case 'pacifist':
       return [{ title: 'Pacifist', text: 'Saznaj nečiju ulogu. Tog dana selo neće glasati.', optional: true,
         modes: [{ key: 'pacify', label: 'Proglasi mir', pick: 1, filter: notMe, info: true, build: (t) => [{ t: 'pacify', target: t[0] }] }] }];
-    case 'vigilante': {
-      const modes: Mode<DayAction>[] = [];
-      if (!s.shotUsed) modes.push({ key: 'vs', label: 'Pucaj', pick: 1, filter: notMe, build: (t) => [{ t: 'vigShoot', target: t[0] }] });
-      if (!s.checkUsed) modes.push({ key: 'vc', label: 'Tajno provjeri', pick: 1, filter: notMe, info: true, build: (t) => [{ t: 'vigCheck', target: t[0] }] });
-      return [{ title: 'Osvetnik iz sjene', text: 'Jednom pucaš, jednom provjeravaš, ali ne istog dana.', optional: true, modes }];
-    }
     case 'nightmareWolf':
       return [{ title: 'Uspavaj igrača', text: `Sljedeće noći neće moći koristiti sposobnost. Preostalo: ${2 - (s.sleeps ?? 0)}.`, optional: true,
         modes: [{ key: 'nm', label: 'Uspavaj', pick: 1, filter: (p) => notMe(p) && !isWolfTeam(p), build: (t) => [{ t: 'nightmare', target: t[0] }] }] }];
     case 'shadowWolf':
-      return [{ title: 'Sjena', text: 'Danas glasovi vukodlaka vrijede dvostruko i glasanje je tajno.', optional: true,
+      return [{ title: 'Sjena', text: 'Danas glasovi vukodlaka na glasanju vrijede dvostruko.', optional: true,
         modes: [{ key: 'sh', label: '🌑 Spusti sjenu', pick: 0, build: () => [{ t: 'shadow' }] }] }];
   }
   return [];

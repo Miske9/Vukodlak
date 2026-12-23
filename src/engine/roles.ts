@@ -6,8 +6,8 @@ export type Aura = 'good' | 'evil' | 'unknown';
 
 export type RoleId =
   // selo
-  | 'villager' | 'seer' | 'auraSeer' | 'apprentice' | 'detective' | 'doctor' | 'bodyguard'
-  | 'toughGuy' | 'witch' | 'priest' | 'avenger' | 'gunner' | 'marksman' | 'vigilante'
+  | 'villager' | 'seer' | 'apprentice' | 'doctor'
+  | 'toughGuy' | 'witch' | 'priest' | 'avenger' | 'marksman'
   | 'beastHunter' | 'redLady' | 'grandma' | 'mayor' | 'pacifist' | 'medium' | 'cupid'
   | 'cursed' | 'graveRobber' | 'president' | 'wiseMan' | 'sister' | 'sibling' | 'drunk'
   | 'idiot' | 'prince' | 'madScientist' | 'naughtyBoy' | 'sectHunter'
@@ -48,42 +48,27 @@ export const ROLES: Record<RoleId, RoleDef> = {
   seer: R({ id: 'seer', name: 'Vidovnjak', team: 'village', emoji: '🔮', aura: 'good', max: 1, info: true,
     short: 'Svake noći sazna točnu ulogu jednog igrača.',
     description: 'Svake noći odaberi jednog igrača i saznat ćeš njegovu točnu ulogu. Pazi kome to otkrivaš.' }),
-  auraSeer: R({ id: 'auraSeer', name: 'Vidovnjak aure', team: 'village', emoji: '🌈', aura: 'good', max: 1, info: true,
-    short: 'Svake noći vidi je li nečija aura dobra, zla ili nepoznata.',
-    description: 'Svake noći odaberi igrača i saznaj je li njegova aura dobra (selo), zla (vukodlaci) ili nepoznata (samostalne uloge i oni koji mogu ubijati).' }),
   apprentice: R({ id: 'apprentice', name: 'Šegrt vidovnjaka', team: 'village', emoji: '📜', aura: 'good', max: 1,
-    short: 'Preuzima ulogu kad pogine Vidovnjak, Vidovnjak aure ili Detektiv.',
-    description: 'Dok si šegrt, običan si seljak. Kad pogine igrač s informacijskom ulogom (Vidovnjak, Vidovnjak aure ili Detektiv), preuzimaš njegovu ulogu.' }),
-  detective: R({ id: 'detective', name: 'Detektiv', team: 'village', emoji: '🕵️', aura: 'good', max: 1, info: true,
-    short: 'Svake noći usporedi dvoje igrača: jesu li u istom timu?',
-    description: 'Svake noći odaberi dvoje igrača i saznaj jesu li u istom timu.' }),
+    short: 'Preuzima ulogu kad pogine Vidovnjak.',
+    description: 'Dok si šegrt, običan si seljak. Kad pogine igrač s informacijskom ulogom (Vidovnjak), preuzimaš njegovu ulogu.' }),
   doctor: R({ id: 'doctor', name: 'Doktor', team: 'village', emoji: '🩺', aura: 'good', max: 1,
     short: 'Svake noći štiti jednog igrača od smrti.',
     description: 'Svake noći odaberi igrača kojeg štitiš: te noći ga nitko ne može ubiti (osim otrova). Istog igrača ne smiješ štititi dvije noći zaredom, a sebe samo jednom u igri.' }),
-  bodyguard: R({ id: 'bodyguard', name: 'Tjelohranitelj', team: 'village', emoji: '🛡️', aura: 'good', max: 1,
-    short: 'Prima napad umjesto štićenika; prvi napad preživi.',
-    description: 'Svake noći štitiš jednog igrača. Ako njega (ili tebe) napadnu, napad primaš ti. Prvi napad preživiš, drugi te ubija.' }),
   toughGuy: R({ id: 'toughGuy', name: 'Snagator', team: 'village', emoji: '💪', aura: 'good', max: 1,
     short: 'Upija napad, otkrije napadača i umire dan kasnije.',
     description: 'Svake noći štitiš jednog igrača. Ako tebe ili štićenika napadnu, nitko ne umire odmah: ti i napadač saznajete jedan drugome ulogu, a ti umireš od rana na kraju sljedećeg dana.' }),
   witch: R({ id: 'witch', name: 'Vještica', team: 'village', emoji: '🧪', aura: 'unknown', max: 1,
     short: 'Jednom eliksirom štiti cijelo selo, jednom otruje igrača.',
-    description: 'Imaš dva napitka, svaki samo jednom u igri. Eliksir baciš na cijelo selo: te noći nitko ne može biti ubijen. Otrovom ubiješ jednog igrača (ne prve noći) i od otrova ga ništa ne može spasiti, ni Doktor. Jedne noći koristiš najviše jedan napitak, a možeš i preskočiti.' }),
+    description: 'Imaš dva napitka, svaki samo jednom u igri. Eliksir baciš na cijelo selo: te noći nitko ne može biti ubijen. Otrovom ubiješ jednog igrača i od otrova ga ništa ne može spasiti, ni Doktor. Jedne noći koristiš najviše jedan napitak, a možeš i preskočiti.' }),
   priest: R({ id: 'priest', name: 'Svećenik', team: 'village', emoji: '✝️', aura: 'unknown', max: 1, dayAbility: true,
     short: 'Jednom danju poprska nekoga svetom vodom.',
     description: 'Jednom u igri, danju, poprskaj nekoga svetom vodom. Ako je vukodlak, umire on. Ako nije, umireš ti.' }),
   avenger: R({ id: 'avenger', name: 'Osvetnik', team: 'village', emoji: '🏹', aura: 'unknown', max: 1,
     short: 'Kad umre, odabrani igrač umire s njim.',
     description: 'Svake noći možeš odabrati (ili promijeniti) igrača koji umire zajedno s tobom kad ti umreš, bilo noću ili danju.' }),
-  gunner: R({ id: 'gunner', name: 'Topnik', team: 'village', emoji: '🔫', aura: 'unknown', max: 1, dayAbility: true,
-    short: 'Ima dva metka; danju puca, prvim pucnjem se otkriva.',
-    description: 'Imaš dva metka. Danju možeš ustrijeliti jednog igrača, najviše jednim metkom dnevno. Prvim pucnjem svi saznaju da si Topnik.' }),
   marksman: R({ id: 'marksman', name: 'Strijelac', team: 'village', emoji: '🎯', aura: 'unknown', max: 1,
     short: 'Noću označi metu, a nakon dana može je ustrijeliti.',
     description: 'Noću označiš metu. Nakon što prođe barem jedan dan, sljedeće noći možeš je ustrijeliti ili promijeniti metu. Ako pogodiš nekoga iz sela, umireš ti. Imaš dvije strijele.' }),
-  vigilante: R({ id: 'vigilante', name: 'Osvetnik iz sjene', team: 'village', emoji: '🗡️', aura: 'unknown', max: 1, dayAbility: true,
-    short: 'Danju jednom puca i jednom tajno provjeri ulogu.',
-    description: 'Danju možeš jednom u igri ustrijeliti igrača i jednom tajno saznati nečiju ulogu, ali ne oboje istog dana. Pucanj ne otkriva tko si.' }),
   beastHunter: R({ id: 'beastHunter', name: 'Lovac na zvijeri', team: 'village', emoji: '🪤', aura: 'unknown', max: 1,
     short: 'Postavlja zamku koja ubija vukodlaka.',
     description: 'Noću postavljaš zamku na igrača (može i na sebe). Zamka postaje aktivna sljedeće noći. Ako vukodlaci napadnu igrača sa zamkom, on preživi, a umire najslabiji vukodlak.' }),
@@ -131,7 +116,7 @@ export const ROLES: Record<RoleId, RoleDef> = {
     description: 'Kad te selo izglasa, ne umireš nego ti se otkrije uloga. Do kraja igre više ne možeš glasati.' }),
   prince: R({ id: 'prince', name: 'Zgodni princ', team: 'village', emoji: '🤴', aura: 'good', max: 1,
     short: 'Prvo izglasavanje preživi i otkrije se.',
-    description: 'Prvi put kad te selo pokuša linčovati, preživiš i svi saznaju tko si.' }),
+    description: 'Prvi put kad te selo pokuša ubiti na glasanju, preživiš i svi saznaju tko si.' }),
   madScientist: R({ id: 'madScientist', name: 'Ludi znanstvenik', team: 'village', emoji: '🧫', aura: 'good', max: 1,
     short: 'Kad umre, otrov ubija susjede lijevo i desno.',
     description: 'Kad umreš, ispuštaš otrov koji ubija živog igrača s tvoje lijeve i s tvoje desne strane (po redu sjedenja).' }),
@@ -161,8 +146,8 @@ export const ROLES: Record<RoleId, RoleDef> = {
     short: 'Dvaput danju uspava igrača za sljedeću noć.',
     description: 'Glasaš s čoporom. Dvaput u igri, danju, uspavaj igrača: sljedeće noći ne može koristiti svoju sposobnost.' }),
   shadowWolf: R({ id: 'shadowWolf', name: 'Vuk sjene', team: 'wolves', emoji: '🌑', aura: 'evil', max: 1, werewolf: true, dayAbility: true,
-    short: 'Jednom udvostruči glasove vukodlaka i sakrije glasanje.',
-    description: 'Glasaš s čoporom. Jednom u igri, danju, udvostruči glasove vukodlaka na glasanju i sakrij tko je za koga glasao.' }),
+    short: 'Jednom udvostruči glasove vukodlaka na glasanju.',
+    description: 'Glasaš s čoporom. Jednom u igri, danju, udvostruči glasove vukodlaka na glasanju.' }),
   loneWolf: R({ id: 'loneWolf', name: 'Usamljeni vuk', team: 'wolves', emoji: '🐺', aura: 'evil', max: 1, werewolf: true,
     short: 'Vukodlak koji pobjeđuje samo kao posljednji vuk.',
     description: 'Glasaš s čoporom kao obični vukodlak, ali pobjeđuješ samo ako na kraju ostaneš jedini živi vukodlak.' }),
@@ -177,11 +162,11 @@ export const ROLES: Record<RoleId, RoleDef> = {
     short: 'Svake noći preobrati igrača u sektu.',
     description: 'Svake noći preobratiš jednog igrača u sektu (vukodlake ne možeš). Ako umreš, umiru i svi članovi sekte. Pobjeđuješ kad su svi preživjeli u sekti.' }),
   fool: R({ id: 'fool', name: 'Luda', team: 'solo', emoji: '🃏', aura: 'unknown', max: 1,
-    short: 'Pobjeđuje ako ga selo linčuje.',
-    description: 'Nemaš sposobnosti. Pobjeđuješ ako te selo izglasa na linču. Budi sumnjiv, ali ne previše!' }),
+    short: 'Pobjeđuje ako ga selo ubije na glasanju.',
+    description: 'Nemaš sposobnosti. Pobjeđuješ ako te selo ubije na glasanju. Budi sumnjiv, ali ne previše!' }),
   headhunter: R({ id: 'headhunter', name: 'Lovac na glave', team: 'solo', emoji: '💰', aura: 'unknown', max: 1,
-    short: 'Pobjeđuje ako selo linčuje njegovu metu.',
-    description: 'Dobivaš metu. Pobjeđuješ ako je selo izglasa na linču. Ako meta umre na drugi način, postaješ obični seljak.' }),
+    short: 'Pobjeđuje ako selo na glasanju ubije njegovu metu.',
+    description: 'Dobivaš metu. Pobjeđuješ ako je selo ubije na glasanju. Ako meta umre na drugi način, postaješ obični seljak.' }),
 };
 
 export const ROLE_LIST: RoleDef[] = Object.values(ROLES);

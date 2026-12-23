@@ -8,18 +8,19 @@ import { useFonts } from 'expo-font';
 import { Cinzel_700Bold, Cinzel_900Black } from '@expo-google-fonts/cinzel';
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
 import { createGame, DEFAULT_SETTINGS } from './src/engine/game';
-import { buildRoleList, RoleCounts } from './src/engine/setup';
+import { buildRoleList, fairDeal, randomRoleList, recordDeal, RoleChoice, RoleHistory } from './src/engine/setup';
 import type { Game, GameMode, Settings } from './src/engine/types';
 import { HomeScreen, PlayersScreen, RolesScreen } from './src/screens/SetupScreens';
 import { RulesScreen } from './src/screens/RulesScreen';
 import { GameView } from './src/screens/GameScreens';
 import { C } from './src/ui/theme';
+import { initSound } from './src/ui/sound';
 
 const SAVE_KEY = 'vukodlak.igra.v2';
 const SETUP_KEY = 'vukodlak.postava.v1';
 
 type Route = 'home' | 'players' | 'roles' | 'rules' | 'game';
-interface Saved { names: string[]; counts?: RoleCounts; mode?: GameMode; settings?: Settings }
+interface Saved { names: string[]; counts?: RoleChoice['counts']; pool?: RoleChoice['pool']; random?: boolean; mode?: GameMode; settings?: Settings }
 
 export default function App() {
   useKeepAwake();
@@ -28,7 +29,10 @@ export default function App() {
   const [game, setGame] = useState<Game | null>(null);
   const [saved, setSaved] = useState<Saved>({ names: [] });
   const [loaded, setLoaded] = useState(false);
+  // Tko je što bio u ovom nizu igara ("Igraj ponovno"); izlaskom se briše.
+  const [history, setHistory] = useState<RoleHistory>({});
 
+  useEffect(() => { initSound(); }, []);
   useEffect(() => {
     (async () => {
       try {
@@ -51,10 +55,13 @@ export default function App() {
     AsyncStorage.setItem(SETUP_KEY, JSON.stringify(s)).catch(() => {});
   };
 
-  const start = (counts: RoleCounts, mode: GameMode, settings: Settings) => {
+  const start = (choice: RoleChoice, mode: GameMode, settings: Settings) => {
     const names = saved.names;
-    updateSaved({ ...saved, counts, mode, settings });
-    updateGame(createGame(names, buildRoleList(counts, names.length), mode, settings));
+    updateSaved({ ...saved, ...choice, mode, settings });
+    const list = choice.random ? randomRoleList(choice.pool, names.length) : buildRoleList(choice.counts, names.length);
+    const roles = fairDeal(names, list, history);
+    setHistory(recordDeal(history, names, roles));
+    updateGame(createGame(names, roles, 'narrator', settings, Math.random, true));
     setRoute('game');
   };
 
@@ -67,7 +74,7 @@ export default function App() {
         <HomeScreen
           canResume={!!game && game.phase !== 'end'}
           onResume={() => setRoute('game')}
-          onNew={() => setRoute('players')}
+          onNew={() => { setHistory({}); setRoute('players'); }}
           onRules={() => setRoute('rules')}
         />
       );
@@ -88,7 +95,7 @@ export default function App() {
       screen = (
         <RolesScreen
           names={saved.names}
-          initial={saved.counts}
+          initial={saved}
           initialSettings={saved.settings ?? DEFAULT_SETTINGS}
           onBack={() => setRoute('players')}
           onStart={start}
@@ -100,7 +107,7 @@ export default function App() {
         <GameView
           g={game}
           setG={updateGame}
-          onExit={() => { if (game.phase === 'end' || game.phase === 'narrator') updateGame(null); setRoute('home'); }}
+          onExit={() => { if (game.phase === 'end' || game.phase === 'narrator') { updateGame(null); setHistory({}); } setRoute('home'); }}
           onRematch={() => { updateGame(null); setRoute('roles'); }}
         />
       ) : null;

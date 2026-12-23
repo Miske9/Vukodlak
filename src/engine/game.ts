@@ -1,7 +1,7 @@
 // Pravila igre: čiste funkcije bez sučelja. Svaka funkcija koja mijenja igru
 // vraća novu kopiju stanja, pa se lako sprema i testira.
 
-import { AURA_NAMES, ROLES, RoleId, role } from './roles';
+import { ROLES, RoleId, role } from './roles';
 import type { DayAction, Game, GameMode, NightAction, Player, RoleState, Settings, Winner } from './types';
 
 export type Rng = () => number;
@@ -20,15 +20,7 @@ export const isWerewolf = (p: Player) => !p.sect && !!role(p.role).werewolf;
 export const isWolfTeam = (p: Player) => !p.sect && role(p.role).team === 'wolves';
 export const isVillageTeam = (p: Player) => !p.sect && role(p.role).team === 'village';
 
-/** Oznaka tima za usporedbu (Detektiv). Svaka samostalna uloga je svoj tim. */
-export function teamKey(p: Player): string {
-  if (p.sect || p.role === 'sectLeader') return 'sect';
-  const t = role(p.role).team;
-  return t === 'solo' ? `solo:${p.id}` : t;
-}
-
 export function defaultState(r: RoleId): RoleState {
-  if (r === 'gunner') return { bullets: 2 };
   if (r === 'marksman') return { arrows: 2 };
   return {};
 }
@@ -50,9 +42,11 @@ export function createGame(
   mode: GameMode,
   settings: Settings,
   rng: Rng = Math.random,
+  /** Uloge su već raspoređene po igračima (pravedna podjela), ne miješaj ih. */
+  keepOrder = false,
 ): Game {
   if (roles.length !== names.length) throw new Error('Broj uloga mora biti jednak broju igrača.');
-  const dealt = shuffle(roles, rng);
+  const dealt = keepOrder ? [...roles] : shuffle(roles, rng);
   const avatars = shuffle([...Array(24).keys()], rng);
   const players: Player[] = names.map((name, id) => ({
     id,
@@ -112,6 +106,23 @@ export function createGame(
 }
 
 /** Tajne informacije koje igrač vidi uz svoju ulogu. */
+/**
+ * Tajna oznaka koju igrač `viewer` vidi uz lik igrača `p` (npr. vukodlaci vide 🐺 uz svoj čopor).
+ * Zamjenjuje tekstualna objašnjenja uz ulogu.
+ */
+export function markFor(g: Game, viewer: number, p: Player): string | undefined {
+  const me = P(g, viewer);
+  if (p.id === viewer) return undefined;
+  if (isWolfTeam(me) && isWolfTeam(p)) return '🐺';
+  if (me.lover && p.lover) return '💘';
+  if ((me.role === 'sister' || me.role === 'sibling') && p.role === me.role) return role(me.role).emoji;
+  if ((me.sect || me.role === 'sectLeader') && (p.sect || p.role === 'sectLeader')) return '🕯️';
+  if ((me.role === 'graveRobber' || me.role === 'headhunter') && me.st.target === p.id) return '🎯';
+  if (me.role === 'arsonist' && p.doused) return '🛢️';
+  if (me.role === 'marksman' && me.st.mark === p.id) return '🎯';
+  return undefined;
+}
+
 export function privateInfo(g: Game, id: number): string[] {
   const p = P(g, id);
   const out: string[] = [];
@@ -148,11 +159,9 @@ export function privateInfo(g: Game, id: number): string[] {
     out.push(p.st.selfHealUsed ? 'Sebe si već zaštitio.' : 'Sebe možeš zaštititi još jednom.');
     if (p.st.lastProtect !== undefined && p.st.lastProtectNight === g.day - 1 && g.phase === 'night') out.push(`Prošle noći si štitio: ${P(g, p.st.lastProtect).name} (ove noći ne možeš)`);
   }
-  if (p.role === 'bodyguard') out.push(p.st.hits ? 'Već si primio jedan napad: sljedeći te ubija.' : 'Možeš preživjeti jedan napad.');
   if (p.role === 'witch') {
     out.push(`Eliksir za selo: ${p.st.protectPotion ? 'iskorišten' : 'imaš'} · Otrov: ${p.st.poisonPotion ? 'iskorišten' : 'imaš'}`);
   }
-  if (p.role === 'gunner') out.push(`Preostalo metaka: ${p.st.bullets ?? 0}`);
   if (p.role === 'marksman') {
     out.push(`Preostalo strijela: ${p.st.arrows ?? 0}${p.st.mark !== undefined ? ` · Meta: ${P(g, p.st.mark).name}` : ''}`);
   }
@@ -224,16 +233,9 @@ export const isAsleep = (g: Game, id: number) => g.sleepingNow.includes(id);
 /** Rezultat informacijske akcije, prikazuje se odmah igraču. */
 export function infoText(g: Game, actor: number, a: NightAction | DayAction): string {
   const me = P(g, actor);
-  if (a.t === 'see' || a.t === 'vigCheck' || a.t === 'pacify') {
+  if (a.t === 'see' || a.t === 'pacify') {
     const t = P(g, a.target);
-    if (me.role === 'auraSeer') return `Aura igrača ${t.name} je ${AURA_NAMES[role(t.role).aura].toUpperCase()}.`;
     return `${t.name} je ${role(t.role).emoji} ${roleName(t)}${t.sect ? ' (član sekte)' : ''}.`;
-  }
-  if (a.t === 'detect') {
-    const x = P(g, a.a), y = P(g, a.b);
-    return teamKey(x) === teamKey(y)
-      ? `${x.name} i ${y.name} su u ISTOM timu.`
-      : `${x.name} i ${y.name} su u RAZLIČITIM timovima.`;
   }
   return '';
 }
@@ -244,7 +246,7 @@ export function submitNight(g0: Game, actor: number, acts: NightAction[]): Game 
   const me = P(g, actor);
   for (const a of acts) {
     if (a.t === 'resign') me.st.resigned = true;
-    if (a.t === 'see' || a.t === 'detect') me.st.history = [...(me.st.history ?? []), `Noć ${g.day}: ${infoText(g, actor, a)}`];
+    if (a.t === 'see') me.st.history = [...(me.st.history ?? []), `Noć ${g.day}: ${infoText(g, actor, a)}`];
     if (a.t === 'see' && me.role === 'wolfSeer') {
       const t = P(g, a.target);
       g.wolfIntel.push(`${t.name} je ${roleName(t)}`);
@@ -259,7 +261,7 @@ export function submitNight(g0: Game, actor: number, acts: NightAction[]): Game 
 
 const WEAKEST: RoleId[] = ['werewolf', 'loneWolf', 'juniorWolf', 'nightmareWolf', 'shadowWolf', 'wolfSeer', 'alphaWolf'];
 
-interface Death { id: number; cause: string; lynch?: boolean }
+interface Death { id: number; lynch?: boolean }
 
 /** Ubija igrače i lančano rješava posljedice (ljubav, osveta, otrov, sekta, nasljeđivanje). */
 function killChain(g: Game, list: Death[], ann: string[]) {
@@ -271,29 +273,28 @@ function killChain(g: Game, list: Death[], ann: string[]) {
     p.alive = false;
     g.recentDeaths.push(p.id);
     p.deathDay = g.day;
-    p.deathCause = d.cause;
     const shown = g.settings.revealOnDeath ? ` (${role(p.role).emoji} ${roleName(p)}${p.sect ? ', član sekte' : ''})` : '';
-    ann.push(`💀 ${p.name}${shown}: ${d.cause}`);
-    g.log.push(`${g.phase === 'night' ? 'Noć' : 'Dan'} ${g.day}: umire ${p.name} (${roleName(p)}): ${d.cause}`);
+    ann.push(`💀 ${p.name}${shown}`);
+    g.log.push(`${g.phase === 'night' ? 'Noć' : 'Dan'} ${g.day}: umire ${p.name} (${roleName(p)})`);
 
     if (p.lover && g.lovers) {
       const other = g.lovers[0] === p.id ? g.lovers[1] : g.lovers[0];
-      queue.push({ id: other, cause: 'umire od slomljenog srca' });
+      queue.push({ id: other });
     }
     if ((p.role === 'avenger' || p.role === 'juniorWolf') && p.st.avenge !== undefined) {
-      queue.push({ id: p.st.avenge, cause: `odveden u smrt (${roleName(p)})` });
+      queue.push({ id: p.st.avenge });
     }
     if (p.role === 'madScientist') {
       const n = g.players.length;
       for (const dir of [1, -1]) {
         for (let k = 1; k < n; k++) {
           const o = g.players[(p.id + dir * k + n * n) % n];
-          if (o.alive) { queue.push({ id: o.id, cause: 'otrov ludog znanstvenika' }); break; }
+          if (o.alive) { queue.push({ id: o.id }); break; }
         }
       }
     }
     if (p.role === 'sectLeader') {
-      for (const o of g.players) if (o.sect && o.alive) queue.push({ id: o.id, cause: 'sekta je pala zajedno s vođom' });
+      for (const o of g.players) if (o.sect && o.alive) queue.push({ id: o.id });
     }
     // Šegrt preuzima informacijsku ulogu
     if (role(p.role).info) {
@@ -318,21 +319,14 @@ function killChain(g: Game, list: Death[], ann: string[]) {
         if (h.alive && h.role === 'headhunter' && h.st.target === p.id) {
           h.role = 'villager';
           h.st = {};
-          h.notices.push(`Tvoja meta ${p.name} umrla je izvan linča. Sada si obični Seljak i pobjeđuješ sa selom.`);
+          h.notices.push(`Tvoja meta ${p.name} umrla je izvan glasanja. Sada si obični Seljak i pobjeđuješ sa selom.`);
         }
       }
     }
   }
 }
 
-const CAUSE: Record<string, string> = {
-  wolves: 'rastrgali su ga vukodlaci',
-  sk: 'ubio ga je Serijski ubojica',
-  poison: 'otrovan je',
-  arrow: 'pogođen je strijelom',
-  hunt: 'Lovac na sektu ga je razotkrio',
-  fire: 'izgorio je u požaru',
-};
+type AttackSource = 'wolves' | 'sk' | 'arrow' | 'hunt' | 'fire';
 
 export function resolveNight(g: Game): Game {
   const day = g.day;
@@ -383,7 +377,6 @@ export function resolveNight(g: Game): Game {
     for (const x of of('protect').filter((x) => actorRole(x) === r)) m.set(x.a.target, x.actor);
     return m;
   };
-  const bodyguard = guard('bodyguard');
   const tough = guard('toughGuy');
   // Eliksir: jednom u igri, cijelo selo je te noći zaštićeno od napada.
   let elixir = false;
@@ -398,7 +391,7 @@ export function resolveNight(g: Game): Game {
   for (const x of of('visit')) visiting.set(x.actor, x.a.target);
 
   // napadi
-  type Atk = { target: number; src: keyof typeof CAUSE; by: number[] };
+  type Atk = { target: number; src: AttackSource; by: number[] };
   const attacks: Atk[] = [];
   const direct: Death[] = [];
 
@@ -413,7 +406,7 @@ export function resolveNight(g: Game): Game {
     if (trapper) {
       const wolves = g.players.filter((o) => o.alive && isWerewolf(o));
       wolves.sort((a, b) => WEAKEST.indexOf(a.role) - WEAKEST.indexOf(b.role));
-      if (wolves[0]) direct.push({ id: wolves[0].id, cause: 'uhvaćen u zamku Lovca na zvijeri' });
+      if (wolves[0]) direct.push({ id: wolves[0].id });
       trapper.st.trap = undefined;
       trapper.notices.push('Tvoja zamka je uhvatila vukodlaka!');
     } else if (v.role !== 'wiseMan' && !isWolfTeam(v)) {
@@ -423,10 +416,10 @@ export function resolveNight(g: Game): Game {
   for (const x of of('kill')) if (actorRole(x) === 'serialKiller') attacks.push({ target: x.a.target, src: 'sk', by: [x.actor] });
   for (const x of of('witchPoison')) {
     const me = P(g, x.actor);
-    if (me.st.poisonPotion || day < 2) continue;
+    if (me.st.poisonPotion) continue;
     me.st.poisonPotion = true;
     // Otrov se ne može spriječiti nikakvom zaštitom.
-    if (P(g, x.a.target).alive) direct.push({ id: x.a.target, cause: CAUSE.poison });
+    if (P(g, x.a.target).alive) direct.push({ id: x.a.target });
   }
   for (const x of of('shoot')) {
     const me = P(g, x.actor);
@@ -434,7 +427,7 @@ export function resolveNight(g: Game): Game {
     if (t === undefined || !(me.st.arrows! > 0) || (me.st.markNight ?? day) >= day || !P(g, t).alive) continue;
     me.st.arrows = me.st.arrows! - 1;
     me.st.mark = undefined;
-    if (isVillageTeam(P(g, t))) direct.push({ id: me.id, cause: 'strijela je pogodila nevinog, a Strijelac je platio glavom' });
+    if (isVillageTeam(P(g, t))) direct.push({ id: me.id });
     else attacks.push({ target: t, src: 'arrow', by: [me.id] });
   }
   for (const x of of('sectHunt')) {
@@ -455,14 +448,6 @@ export function resolveNight(g: Game): Game {
     if (t.role === 'redLady' && visiting.has(t.id)) continue;
     if (elixir) continue;
     if (doctorProt.has(t.id)) continue;
-    const bg = bodyguard.get(t.id);
-    if (bg !== undefined && P(g, bg).alive) {
-      const b = P(g, bg);
-      b.st.hits = (b.st.hits ?? 0) + 1;
-      if (b.st.hits >= 2) direct.push({ id: bg, cause: 'poginuo je štiteći druge' });
-      else b.notices.push(`Primio si napad${bg !== t.id ? ` umjesto igrača ${t.name}` : ''} i preživio. Sljedeći te ubija.`);
-      continue;
-    }
     const tg = tough.get(t.id);
     if (tg !== undefined && P(g, tg).alive && !g.toughGuyDeath) {
       const guy = P(g, tg);
@@ -480,14 +465,14 @@ export function resolveNight(g: Game): Game {
       g.log.push(`Noć ${day}: ${t.name} (Prokleti) postaje vukodlak.`);
       continue;
     }
-    direct.push({ id: t.id, cause: CAUSE[atk.src] });
+    direct.push({ id: t.id });
   }
 
   // Gospa u crvenom
   for (const [lady, target] of visiting) {
     const tp = P(g, target);
     if (attacked.has(target) || isWerewolf(tp) || tp.role === 'serialKiller' || tp.role === 'arsonist') {
-      direct.push({ id: lady, cause: 'posjetila je krivu osobu u krivo vrijeme' });
+      direct.push({ id: lady });
     }
   }
 
@@ -511,7 +496,6 @@ export function resolveNight(g: Game): Game {
     if (me.st.used || !me.alive || t.alive || role(t.role).team !== 'village' || t.sect) continue;
     me.st.used = true;
     t.alive = true;
-    t.deathCause = undefined;
     t.deathDay = undefined;
     t.notices.push('Medij te vratio među žive!');
     ann.push(`🕯️ ${t.name} se vratio iz mrtvih!`);
@@ -535,11 +519,9 @@ export function hasDayAction(g: Game, p: Player): boolean {
   if (!p.alive) return false;
   const s = p.st;
   switch (p.role) {
-    case 'gunner': return (s.bullets ?? 0) > 0 && s.lastShotDay !== g.day;
     case 'priest': return !s.used;
     case 'mayor': return !p.revealed;
     case 'pacifist': return !s.used;
-    case 'vigilante': return (!s.shotUsed || !s.checkUsed) && s.lastDayAct !== g.day;
     case 'nightmareWolf': return !p.sect && (s.sleeps ?? 0) < 2;
     case 'shadowWolf': return !p.sect && !s.used;
     default: return false;
@@ -571,7 +553,7 @@ export function submitDay(g0: Game, actor: number, acts: DayAction[]): Game {
   const g = clone(g0);
   const me = P(g, actor);
   for (const a of acts) {
-    if (a.t === 'vigCheck' || a.t === 'pacify') me.st.history = [...(me.st.history ?? []), `Dan ${g.day}: ${infoText(g, actor, a)}`];
+    if (a.t === 'pacify') me.st.history = [...(me.st.history ?? []), `Dan ${g.day}: ${infoText(g, actor, a)}`];
     g.dayActs.push({ actor, a });
   }
   P(g, actor).notices = [];
@@ -601,38 +583,17 @@ function resolveDay(g: Game): Game {
       case 'shadow':
         s.used = true;
         g.shadowDay = day;
-        ann.push('🌑 Sjena se spustila na selo: glasanje je danas tajno.');
+        ann.push('🌑 Sjena se spustila na selo: glasovi vukodlaka danas vrijede dvostruko.');
         break;
       case 'nightmare':
         s.sleeps = (s.sleeps ?? 0) + 1;
         g.sleepNext.push(a.target);
         break;
-      case 'vigCheck':
-        s.checkUsed = true;
-        s.lastDayAct = day;
-        break;
-      case 'gun': {
-        s.bullets = (s.bullets ?? 0) - 1;
-        s.lastShotDay = day;
-        me.revealed = true;
-        const t = P(g, a.target);
-        ann.push(`🔫 Topnik ${me.name} puca u igrača ${t.name}!`);
-        deaths.push({ id: t.id, cause: 'ustrijelio ga je Topnik' });
-        break;
-      }
       case 'water': {
         s.used = true;
         const t = P(g, a.target);
-        ann.push(`✝️ ${me.name} poprskao je igrača ${t.name} svetom vodom.`);
-        if (isWerewolf(t)) deaths.push({ id: t.id, cause: 'sveta voda spalila je vukodlaka' });
-        else deaths.push({ id: me.id, cause: 'Svećenik je pogriješio i platio životom' });
-        break;
-      }
-      case 'vigShoot': {
-        s.shotUsed = true;
-        s.lastDayAct = day;
-        ann.push('🗡️ Odjeknuo je pucanj iz sjene!');
-        deaths.push({ id: a.target, cause: 'pogođen je iz sjene' });
+        if (isWerewolf(t)) deaths.push({ id: t.id });
+        else deaths.push({ id: me.id });
         break;
       }
     }
@@ -700,14 +661,9 @@ function resolveVote(g: Game): Game {
   for (const [t, w] of tally) {
     if (w > best) { best = w; top = [t]; } else if (w === best) top.push(t);
   }
-  // Tko je za koga glasao ostaje tajna; prikazuje se samo zbroj glasova.
-  if (g.shadowDay === g.day) ann.push('🌑 Sjena je sakrila glasanje.');
-  else {
-    for (const [t, w] of [...tally].sort((a, b) => b[1] - a[1])) ann.push(`🗳️ ${P(g, t).name}: ${w} ${w === 1 ? 'glas' : w < 5 ? 'glasa' : 'glasova'}`);
-    if (skip) ann.push(`🗳️ Suzdržani: ${skip}`);
-  }
+  // Glasovi ostaju tajni: objavljuje se samo odluka sela.
   if (top.length !== 1 || best <= skip) {
-    ann.push(top.length > 1 ? '⚖️ Glasovi su izjednačeni: nitko nije linčovan.' : '🤷 Selo nije nikoga linčovalo.');
+    ann.push(top.length > 1 ? '⚖️ Glasovi su izjednačeni: nitko nije ubijen.' : '🤷 Selo nije nikoga ubilo.');
   } else {
     const t = P(g, top[0]);
     g.lynched = t.id;
@@ -721,11 +677,11 @@ function resolveVote(g: Game): Game {
       ann.push(`🤪 ${t.name} je Idiot! Preživio je, ali do kraja igre više ne glasa.`);
     } else {
       const hh = g.players.find((h) => h.alive && h.role === 'headhunter' && h.st.target === t.id);
-      killChain(g, [{ id: t.id, cause: 'linčovan je na glasanju', lynch: true }], ann);
+      killChain(g, [{ id: t.id, lynch: true }], ann);
       if (t.role === 'fool') {
-        g.winner = { key: 'fool', title: 'Luda je pobijedila!', text: `${t.name} je htio da ga linčujete i uspio je.`, ids: [t.id] };
+        g.winner = { key: 'fool', title: 'Luda je pobijedila!', text: `${t.name} je htio da ga selo ubije i uspio je.`, ids: [t.id] };
       } else if (hh) {
-        g.winner = { key: 'headhunter', title: 'Lovac na glave je pobijedio!', text: `${hh.name} je naveo selo da linčuje njegovu metu, ${t.name}.`, ids: [hh.id] };
+        g.winner = { key: 'headhunter', title: 'Lovac na glave je pobijedio!', text: `${hh.name} je naveo selo da ubije njegovu metu, ${t.name}.`, ids: [hh.id] };
       }
     }
   }
@@ -739,7 +695,7 @@ function resolveVote(g: Game): Game {
 /** Kraj dana: Snagator podliježe ranama. */
 function finishDay(g: Game, ann: string[]) {
   if (g.toughGuyDeath && g.toughGuyDeath.day === g.day) {
-    killChain(g, [{ id: g.toughGuyDeath.id, cause: 'podlegao je ranama' }], ann);
+    killChain(g, [{ id: g.toughGuyDeath.id }], ann);
   }
   if (g.toughGuyDeath && g.toughGuyDeath.day <= g.day) g.toughGuyDeath = null;
 }
@@ -780,8 +736,10 @@ export function checkWin(g: Game): Winner | null {
     }
   }
 
+  // Selo više ne može pobijediti kad vukodlaka ima koliko i ostalih (noću ubijaju, a glasanje
+  // ne mogu izgubiti) ili kad u selu više nema nijednog seljaka: tada odmah pobjeđuju vukodlaci.
   const wolfTeam = alive.filter(isWolfTeam);
-  if (werewolves.length && !soloKillers.length && wolfTeam.length >= alive.length - wolfTeam.length) {
+  if (werewolves.length && (wolfTeam.length >= alive.length - wolfTeam.length || !alive.some(isVillageTeam))) {
     const lastLone = werewolves.length === 1 && werewolves[0].role === 'loneWolf';
     const ids = g.players.filter((p) => isWolfTeam(p) && (p.role !== 'loneWolf' || lastLone)).map((p) => p.id);
     return { key: 'wolves', title: 'Vukodlaci su pobijedili!', text: 'Čopor je preuzeo selo.', ids };

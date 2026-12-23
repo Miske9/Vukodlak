@@ -14,18 +14,12 @@ export interface RoleState {
   selfHealUsed?: boolean;      // doktor
   lastProtect?: number;        // doktor: koga je štitio prošle noći
   lastProtectNight?: number;
-  hits?: number;               // tjelohranitelj
   protectPotion?: boolean;     // vještica: eliksir iskorišten
   poisonPotion?: boolean;      // vještica: otrov iskorišten
   used?: boolean;              // jednokratne sposobnosti (svećenik, pacifist, medij, dječak, vuk sjene)
-  bullets?: number;            // topnik
-  lastShotDay?: number;        // topnik
   arrows?: number;             // strijelac
   mark?: number;               // strijelac: meta
   markNight?: number;          // strijelac: noć označavanja
-  shotUsed?: boolean;          // osvetnik iz sjene
-  checkUsed?: boolean;         // osvetnik iz sjene
-  lastDayAct?: number;         // osvetnik iz sjene
   avenge?: number;             // osvetnik, mladi vukodlak
   trap?: number;               // lovac na zvijeri
   trapNight?: number;
@@ -43,7 +37,7 @@ export interface Player {
   /** Uloga s kojom je igrač počeo (za završni pregled). */
   startRole: RoleId;
   alive: boolean;
-  /** Uloga je javno poznata (gradonačelnik, topnik, princ, idiot, predsjednik...). */
+  /** Uloga je javno poznata (gradonačelnik, princ, idiot, predsjednik...). */
   revealed: boolean;
   sect: boolean;
   lover: boolean;
@@ -55,13 +49,11 @@ export interface Player {
   /** Tajne poruke koje igrač vidi na svom idućem potezu. */
   notices: string[];
   deathDay?: number;
-  deathCause?: string;
 }
 
 export type NightAction =
   | { t: 'suspect'; target?: number }
   | { t: 'see'; target: number }
-  | { t: 'detect'; a: number; b: number }
   | { t: 'protect'; target: number }
   | { t: 'witchElixir' }
   | { t: 'witchPoison'; target: number }
@@ -83,12 +75,9 @@ export type NightAction =
   | { t: 'resign' };
 
 export type DayAction =
-  | { t: 'gun'; target: number }
   | { t: 'water'; target: number }
   | { t: 'mayorReveal' }
   | { t: 'pacify'; target: number }
-  | { t: 'vigShoot'; target: number }
-  | { t: 'vigCheck'; target: number }
   | { t: 'nightmare'; target: number }
   | { t: 'shadow' };
 
