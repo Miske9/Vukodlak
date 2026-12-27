@@ -45,6 +45,22 @@ describe('pravila', () => {
     expect(P(g, 2).alive).toBe(false);
   });
 
+  it('doktor smije štititi sebe, ali ne dvije noći zaredom', () => {
+    let g = game(['werewolf', 'doctor', 'villager', 'villager', 'villager', 'villager', 'villager']);
+    const canPick = (target: number) => nightSteps(g, 1)[0].modes[0].filter!(P(g, target));
+    expect(canPick(1)).toBe(true);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 1 }], 1: [{ t: 'protect', target: 1 }] });
+    expect(P(g, 1).alive).toBe(true);
+    g = startNight(g);
+    expect(canPick(1)).toBe(false);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 3 }], 1: [{ t: 'protect', target: 3 }] });
+    g = startNight(g);
+    expect(canPick(1)).toBe(true);
+    expect(canPick(3)).toBe(false);
+    g = night(g, { 0: [{ t: 'wolfVote', target: 1 }], 1: [{ t: 'protect', target: 1 }] });
+    expect(P(g, 1).alive).toBe(true);
+  });
+
   it('prokleti postaje vukodlak', () => {
     let g = game(['werewolf', 'cursed', 'villager', 'villager', 'villager']);
     g = night(g, { 0: [{ t: 'wolfVote', target: 1 }] });

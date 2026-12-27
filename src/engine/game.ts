@@ -156,7 +156,6 @@ export function privateInfo(g: Game, id: number): string[] {
     if (d.length) out.push(`Poliveni benzinom: ${names(d)}`);
   }
   if (p.role === 'doctor') {
-    out.push(p.st.selfHealUsed ? 'Sebe si već zaštitio.' : 'Sebe možeš zaštititi još jednom.');
     if (p.st.lastProtect !== undefined && p.st.lastProtectNight === g.day - 1 && g.phase === 'night') out.push(`Prošle noći si štitio: ${P(g, p.st.lastProtect).name} (ove noći ne možeš)`);
   }
   if (p.role === 'witch') {
@@ -361,12 +360,8 @@ export function resolveNight(g: Game): Game {
   const doctorProt = new Set<number>();
   for (const x of of('protect').filter((x) => actorRole(x) === 'doctor')) {
     const me = P(g, x.actor);
-    // Isti igrač ne može biti zaštićen dvije noći zaredom.
+    // Isti igrač (i sam doktor) ne može biti zaštićen dvije noći zaredom; inače bez ograničenja.
     if (me.st.lastProtect === x.a.target && me.st.lastProtectNight === day - 1) continue;
-    if (x.a.target === x.actor) {
-      if (me.st.selfHealUsed) continue;
-      me.st.selfHealUsed = true;
-    }
     me.st.lastProtect = x.a.target;
     me.st.lastProtectNight = day;
     doctorProt.add(x.a.target);

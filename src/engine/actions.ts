@@ -103,7 +103,7 @@ export function nightSteps(g: Game, id: number): Step<NightAction>[] {
         title: 'Koga štitiš ove noći?',
         modes: [{
           key: 'protect', label: 'Zaštiti', pick: 1,
-          filter: (p) => p.alive && (p.id !== id || !me.st.selfHealUsed) && !(me.st.lastProtect === p.id && me.st.lastProtectNight === day - 1),
+          filter: (p) => p.alive && !(me.st.lastProtect === p.id && me.st.lastProtectNight === day - 1),
           build: (t) => [{ t: 'protect', target: t[0] }],
         }],
       });

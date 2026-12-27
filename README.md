@@ -59,3 +59,26 @@ npm test           # testovi pravila
 npm run typecheck  # provjera tipova
 npx expo start --web   # brza proba u pregledniku
 ```
+
+## Igra na iPhoneu bez Expo Go (besplatno, 7 dana)
+
+Projekt za Xcode nastaje naredbom `npx expo prebuild -p ios` (mapa `ios/` se ne sprema u git). Pokretanje je već postavljeno na Release, pa igra radi bez Maca.
+
+1. Xcode → Settings → Components: preuzmi platformu iOS 26. U Settings → Accounts dodaj svoj Apple ID.
+2. Otvori `ios/Vukodlak.xcworkspace`, odaberi cilj Vukodlak → Signing & Capabilities → Team: *(Personal Team)*.
+3. Spoji iPhone kabelom, potvrdi „Vjeruj ovom računalu” i uključi Postavke → Privatnost i sigurnost → Način rada za razvojne programere.
+4. U Xcodeu gore odaberi svoj iPhone i pritisni ▶ (Run).
+5. Na iPhoneu: Postavke → Općenito → VPN i upravljanje uređajima → povjeri svoj Apple ID.
+
+Besplatni potpis vrijedi 7 dana; nakon toga ponovno spoji iPhone i pritisni ▶.
+
+Napomene: `npm install` sam pokreće `scripts/patch-expo-jsi.js` (popravak za Xcode 26.0). Ako se mapa `ios/` ponovno napravi, u projektu postavi *User Script Sandboxing* na *No*.
+
+## Igra kao PWA (web aplikacija, trajno besplatno)
+
+```bash
+npm run build:web   # napravi mapu dist/ (igra + manifest + service worker za rad bez interneta)
+npm run serve:web   # probaj lokalno na http://127.0.0.1:8765
+```
+
+Mapu `dist/` stavi na bilo koji besplatni statični hosting s HTTPS-om (npr. Netlify Drop: povuci mapu `dist` na app.netlify.com/drop). Na iPhoneu otvori adresu u Safariju → Dijeli → Dodaj na početni zaslon. Igra se otvara preko cijelog zaslona i radi bez interneta. Nakon izmjena ponovno pokreni `npm run build:web` i objavi novu mapu `dist/`.

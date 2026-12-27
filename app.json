@@ -7,7 +7,9 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "hr.vukodlak.igra.k7q2",
+      "appleTeamId": "U28SYUS3SD"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,10 +23,19 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "backgroundColor": "#0B1020",
+    "backgroundColor": "#03051A",
     "plugins": [
       "expo-font",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#03051A"
+        }
+      ]
     ]
   }
 }

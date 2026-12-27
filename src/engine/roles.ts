@@ -53,7 +53,7 @@ export const ROLES: Record<RoleId, RoleDef> = {
     description: 'Dok si šegrt, običan si seljak. Kad pogine igrač s informacijskom ulogom (Vidovnjak), preuzimaš njegovu ulogu.' }),
   doctor: R({ id: 'doctor', name: 'Doktor', team: 'village', emoji: '🩺', aura: 'good', max: 1,
     short: 'Svake noći štiti jednog igrača od smrti.',
-    description: 'Svake noći odaberi igrača kojeg štitiš: te noći ga nitko ne može ubiti (osim otrova). Istog igrača ne smiješ štititi dvije noći zaredom, a sebe samo jednom u igri.' }),
+    description: 'Svake noći odaberi igrača kojeg štitiš: te noći ga nitko ne može ubiti (osim otrova). Možeš štititi i sebe. Jedino ne smiješ štititi istog igrača (ni sebe) dvije noći zaredom.' }),
   toughGuy: R({ id: 'toughGuy', name: 'Snagator', team: 'village', emoji: '💪', aura: 'good', max: 1,
     short: 'Upija napad, otkrije napadača i umire dan kasnije.',
     description: 'Svake noći štitiš jednog igrača. Ako tebe ili štićenika napadnu, nitko ne umire odmah: ti i napadač saznajete jedan drugome ulogu, a ti umireš od rana na kraju sljedećeg dana.' }),

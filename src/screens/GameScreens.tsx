@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { daySteps, nightSteps } from '../engine/actions';
 import {
-  afterDiscussion, alivePlayers, canVote, castVote, isMuted, isWolfTeam, markFor, nextRevealTurn, P as getP,
+  afterDiscussion, alivePlayers, canVote, castVote, isMuted, isWolfTeam, nextRevealTurn, P as getP,
   startDiscussion, startNight, startVote, submitDay, submitNight, toEnd, voteWeight,
 } from '../engine/game';
 import { role } from '../engine/roles';
@@ -326,7 +326,7 @@ function VoteTurn({ g, setG, onExit }: Props) {
       <Notices p={p} />
       <H1 style={{ textAlign: 'center' }}>Koga izbacujete iz sela?</H1>
       <P dim style={{ textAlign: 'center' }}>{p.name}, glas je tajan{p.role === 'mayor' && p.revealed ? ' i vrijedi dvostruko' : ''}.</P>
-      <PlayerPicker players={g.players.filter((o) => o.alive)} selected={sel} onChange={setSel} max={1} filter={(o) => o.alive && o.id !== p.id} mark={(o) => markFor(g, p.id, o)} accent={C.blood} note={(o) => (o.revealed ? role(o.role).name : undefined)} />
+      <PlayerPicker players={g.players.filter((o) => o.alive)} selected={sel} onChange={setSel} max={1} filter={(o) => o.alive && o.id !== p.id} accent={C.blood} />
       {silent.length ? <P dim style={{ textAlign: 'center' }}>Ne glasaju: {silent.map((o) => o.name).join(', ')}</P> : null}
     </Screen>
   );

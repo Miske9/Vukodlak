@@ -11,7 +11,6 @@ export interface Settings {
 
 /** Stanje sposobnosti; briše se kad igrač dobije novu ulogu. */
 export interface RoleState {
-  selfHealUsed?: boolean;      // doktor
   lastProtect?: number;        // doktor: koga je štitio prošle noći
   lastProtectNight?: number;
   protectPotion?: boolean;     // vještica: eliksir iskorišten
