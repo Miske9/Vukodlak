@@ -81,4 +81,6 @@ npm run build:web   # napravi mapu dist/ (igra + manifest + service worker za ra
 npm run serve:web   # probaj lokalno na http://127.0.0.1:8765
 ```
 
-Mapu `dist/` stavi na bilo koji besplatni statični hosting s HTTPS-om (npr. Netlify Drop: povuci mapu `dist` na app.netlify.com/drop). Na iPhoneu otvori adresu u Safariju → Dijeli → Dodaj na početni zaslon. Igra se otvara preko cijelog zaslona i radi bez interneta. Nakon izmjena ponovno pokreni `npm run build:web` i objavi novu mapu `dist/`.
+Objava na GitHub Pages (https://miske9.github.io/Vukodlak/): `npm run deploy:web` izradi igru i stavi je na granu `gh-pages`. Jednom u repozitoriju na GitHubu: Settings → Pages → Source: Deploy from a branch → `gh-pages` / `(root)` → Save. Adresa je zadana s `experiments.baseUrl` u `app.json`.
+
+Na iPhoneu otvori adresu u Safariju → Dijeli → Dodaj na početni zaslon. Igra se otvara preko cijelog zaslona i radi bez interneta. Nakon izmjena ponovno pokreni `npm run deploy:web`.

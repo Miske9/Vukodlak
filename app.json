@@ -36,6 +36,9 @@
           "backgroundColor": "#03051A"
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/Vukodlak"
+    }
   }
 }

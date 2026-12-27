@@ -91,4 +91,5 @@ self.addEventListener('fetch', (event) => {
 });
 `;
 fs.writeFileSync(path.join(dist, 'sw.js'), sw);
+fs.writeFileSync(path.join(dist, '.nojekyll'), ''); // GitHub Pages: ne preskači mapu _expo
 console.log(`build-pwa: PWA spreman u dist/ (${assets.length} datoteka, verzija ${version})`);
